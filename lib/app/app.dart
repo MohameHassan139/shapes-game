@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../core/settings.dart';
+import '../services/audio_service.dart';
 import 'l10n/app_localizations.dart';
 import 'router.dart';
 import 'theme/app_theme.dart';
@@ -15,6 +16,9 @@ class ShapesApp extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // Watch audioServiceProvider to keep AudioService active throughout app lifecycle
+    ref.watch(audioServiceProvider);
+
     final settings = ref.watch(settingsProvider);
     final router = ref.watch(routerProvider);
 

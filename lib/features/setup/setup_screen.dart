@@ -7,6 +7,8 @@ import '../../app/l10n/app_localizations.dart';
 import '../../app/router.dart';
 import '../../core/feedback.dart';
 import '../../core/settings.dart';
+import '../common/game_backdrop.dart';
+import '../common/juicy_button.dart';
 import '../game/render/piece_painter.dart';
 import 'game_launch.dart';
 
@@ -46,10 +48,16 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
     final scheme = Theme.of(context).colorScheme;
 
     return Scaffold(
+      extendBodyBehindAppBar: true,
       appBar: AppBar(
+        backgroundColor: Colors.transparent,
         title: Text(_vsComputer ? t.vsComputer : t.passAndPlay),
       ),
-      body: SafeArea(
+      body: GameBackdrop(
+        palette: palette,
+        animate: false,
+        density: 5,
+        child: SafeArea(
         child: ListView(
           padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
           children: [
@@ -174,15 +182,17 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
             ),
 
             const SizedBox(height: 28),
-            FilledButton(
+            JuicyButton(
+              label: t.start,
+              icon: Icons.play_arrow_rounded,
+              color: scheme.primary,
+              height: 68,
+              fontSize: 22,
               onPressed: _start,
-              style: FilledButton.styleFrom(
-                minimumSize: const Size.fromHeight(56),
-                backgroundColor: scheme.primary,
-              ),
-              child: Text(t.start),
             ),
+            const SizedBox(height: 8),
           ],
+        ),
         ),
       ),
     );
@@ -207,7 +217,11 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
   }
 
   void _start() {
-    ref.read(settingsProvider.notifier).rememberSetup(_playerCount, _difficulty);
+    final notifier = ref.read(settingsProvider.notifier)
+      ..rememberSetup(_playerCount, _difficulty);
+    // Alternate who opens. Moving first is a proven forced win at 2 players,
+    // so always letting the human start makes every difficulty beatable.
+    final startingSeat = notifier.nextStartingSeat(_playerCount);
     final launch = GameLaunch(
       mode: widget.mode,
       config: GameConfig(
@@ -222,6 +236,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
         humanName: 'You',
       ),
       turnSeconds: _turnSeconds,
+      startingSeat: startingSeat,
     );
     context.pushReplacement(Routes.game, extra: launch);
   }

@@ -57,8 +57,15 @@ class GameState {
     required this.lastMoveSeat,
   });
 
-  factory GameState.initial(GameConfig config) {
+  /// A fresh game.
+  ///
+  /// [startingSeat] matters more than it looks: this is a small, deterministic,
+  /// perfect-information game, and moving first is a large advantage. Anything
+  /// that plays repeated games against the same opponent — vs-AI, rematches,
+  /// matchmaking — must rotate it, or one side wins on the coin flip alone.
+  factory GameState.initial(GameConfig config, {int startingSeat = 0}) {
     assert(config.conditions.isValid, 'at least one win condition required');
+    assert(startingSeat >= 0 && startingSeat < config.playerCount);
     return GameState._(
       config: config,
       occupancy: List.filled(config.playerCount, 0, growable: false),
@@ -67,7 +74,7 @@ class GameState {
         (_) => List.filled(kSizeCount, kPiecesPerSize, growable: false),
         growable: false,
       ),
-      turn: 0,
+      turn: startingSeat,
       moveCount: 0,
       result: null,
       lastMove: null,

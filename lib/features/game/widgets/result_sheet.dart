@@ -3,11 +3,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shapes_engine/shapes_engine.dart';
 
 import '../../../app/l10n/app_localizations.dart';
+import '../../../app/theme/app_decor.dart';
+import '../../../app/theme/game_palette.dart';
 import '../../../core/settings.dart';
+import '../../common/confetti.dart';
+import '../../common/juicy_button.dart';
 import '../controller/game_controller.dart';
 import '../render/piece_painter.dart';
 
-class ResultSheet extends ConsumerWidget {
+class ResultSheet extends ConsumerStatefulWidget {
   const ResultSheet({
     super.key,
     required this.state,
@@ -24,20 +28,44 @@ class ResultSheet extends ConsumerWidget {
   final VoidCallback onHome;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<ResultSheet> createState() => _ResultSheetState();
+}
+
+class _ResultSheetState extends ConsumerState<ResultSheet>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _entry = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 620),
+  )..forward();
+
+  @override
+  void dispose() {
+    _entry.dispose();
+    super.dispose();
+  }
+
+  bool get _localWon {
+    final winner = widget.state.result?.winnerSeat;
+    return winner != null && widget.meta.controls(winner);
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final t = L10n.of(context);
     final palette = ref.watch(paletteProvider);
-    final result = state.result;
+    final reduceMotion = ref.watch(settingsProvider).reduceMotion;
+    final result = widget.state.result;
     final winner = result?.winnerSeat;
 
     final headline = switch (result) {
-      WinResult() when winner != null && meta.controls(winner) => t.youWin,
-      WinResult(:final seat) =>
-        meta.controlledSeats.isEmpty ? t.seatWins(meta.seats[seat].name) : t.youLose,
+      WinResult() when _localWon => t.youWin,
+      WinResult(:final seat) => widget.meta.controlledSeats.isEmpty
+          ? t.seatWins(widget.meta.seats[seat].name)
+          : t.youLose,
       DrawResult() => t.itsADraw,
-      ForfeitResult(:final seat) => meta.controls(seat)
+      ForfeitResult(:final seat) => widget.meta.controls(seat)
           ? t.youLose
-          : (winner != null && meta.controls(winner) ? t.youWin : t.gameEnded),
+          : (_localWon ? t.youWin : t.gameEnded),
       _ => t.gameEnded,
     };
 
@@ -51,76 +79,219 @@ class ResultSheet extends ConsumerWidget {
       _ => null,
     };
 
-    final standings = Rules.standings(state);
+    final standings = Rules.standings(widget.state);
+    final accent = winner == null
+        ? Theme.of(context).colorScheme.primary
+        : palette.seat(winner);
 
-    return Padding(
-      padding: EdgeInsets.only(
-        left: 20,
-        right: 20,
-        top: 22,
-        bottom: MediaQuery.of(context).viewPadding.bottom + 20,
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 44,
-            height: 4,
-            decoration: BoxDecoration(
-              color: Theme.of(context).colorScheme.outlineVariant,
-              borderRadius: BorderRadius.circular(2),
+    return Stack(
+      children: [
+        Container(
+          decoration: BoxDecoration(
+            gradient: AppDecor.background(palette),
+            borderRadius: const BorderRadius.vertical(
+              top: Radius.circular(AppDecor.radiusXL),
             ),
           ),
-          const SizedBox(height: 20),
-          Text(
-            headline,
-            style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w800),
+          padding: EdgeInsets.only(
+            left: 20,
+            right: 20,
+            top: 14,
+            bottom: MediaQuery.of(context).viewPadding.bottom + 20,
           ),
-          if (subtitle != null) ...[
-            const SizedBox(height: 4),
-            Text(
-              subtitle,
-              style: TextStyle(
-                fontSize: 15,
-                fontWeight: FontWeight.w600,
-                color: winner == null ? null : palette.seat(winner),
-              ),
-            ),
-          ],
-          const SizedBox(height: 20),
-          for (var i = 0; i < standings.length; i++)
-            _StandingRow(
-              place: i + 1,
-              info: meta.seats[standings[i]],
-              palette: palette,
-              isWinner: standings[i] == winner,
-            ),
-          const SizedBox(height: 24),
-          Row(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              if (supportsRematch) ...[
-                Expanded(
-                  child: FilledButton.icon(
-                    onPressed: onRematch,
-                    icon: const Icon(Icons.replay),
-                    label: Text(t.rematch),
+              Container(
+                width: 46,
+                height: 5,
+                decoration: BoxDecoration(
+                  color: Theme.of(context).colorScheme.outlineVariant,
+                  borderRadius: BorderRadius.circular(3),
+                ),
+              ),
+              const SizedBox(height: 18),
+
+              _PopIn(
+                animation: _entry,
+                begin: 0.0,
+                child: _Crest(
+                  won: _localWon,
+                  draw: result is DrawResult,
+                  accent: accent,
+                ),
+              ),
+              const SizedBox(height: 12),
+
+              _PopIn(
+                animation: _entry,
+                begin: 0.15,
+                child: ShaderMask(
+                  shaderCallback: (rect) => LinearGradient(
+                    colors: [
+                      Color.lerp(accent, Colors.white, 0.35)!,
+                      accent,
+                    ],
+                  ).createShader(rect),
+                  child: Text(
+                    headline,
+                    textAlign: TextAlign.center,
+                    style: AppDecor.title(context, size: 34)
+                        .copyWith(color: Colors.white),
                   ),
                 ),
-                const SizedBox(width: 12),
-              ],
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: onHome,
-                  icon: const Icon(Icons.home_outlined),
-                  label: Text(t.home),
+              ),
+              if (subtitle != null) ...[
+                const SizedBox(height: 4),
+                _PopIn(
+                  animation: _entry,
+                  begin: 0.25,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 14, vertical: 6),
+                    decoration: BoxDecoration(
+                      color: accent.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(
+                          color: accent.withValues(alpha: 0.35), width: 1.5),
+                    ),
+                    child: Text(
+                      subtitle,
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w800,
+                        color: accent,
+                      ),
+                    ),
+                  ),
                 ),
+              ],
+
+              const SizedBox(height: 20),
+              for (var i = 0; i < standings.length; i++)
+                _PopIn(
+                  animation: _entry,
+                  begin: 0.3 + i * 0.09,
+                  child: _StandingRow(
+                    place: i + 1,
+                    info: widget.meta.seats[standings[i]],
+                    palette: palette,
+                    isWinner: standings[i] == winner,
+                  ),
+                ),
+
+              const SizedBox(height: 22),
+              Row(
+                children: [
+                  if (widget.supportsRematch) ...[
+                    Expanded(
+                      child: JuicyButton(
+                        label: t.rematch,
+                        icon: Icons.replay_rounded,
+                        color: accent,
+                        onPressed: widget.onRematch,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                  ],
+                  Expanded(
+                    child: JuicyButton(
+                      label: t.home,
+                      icon: Icons.home_rounded,
+                      color: Theme.of(context).colorScheme.surfaceContainerHighest,
+                      foreground: Theme.of(context).colorScheme.onSurface,
+                      onPressed: widget.onHome,
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
-        ],
-      ),
+        ),
+
+        // Only celebrate when the local player actually won — confetti for a
+        // loss is mockery.
+        if (_localWon && !reduceMotion)
+          Positioned.fill(
+            child: ConfettiBurst(
+              colors: [
+                palette.seat(winner!),
+                Color.lerp(palette.seat(winner), Colors.white, 0.4)!,
+                palette.seatShade(winner),
+                Colors.amber,
+              ],
+            ),
+          ),
+      ],
     );
   }
+}
+
+/// Staggered scale + fade entry.
+class _PopIn extends StatelessWidget {
+  const _PopIn({
+    required this.animation,
+    required this.begin,
+    required this.child,
+  });
+
+  final Animation<double> animation;
+  final double begin;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final curved = CurvedAnimation(
+      parent: animation,
+      curve: Interval(begin.clamp(0, 0.9), 1, curve: Curves.easeOutBack),
+    );
+    return AnimatedBuilder(
+      animation: curved,
+      builder: (context, c) => Opacity(
+        opacity: curved.value.clamp(0.0, 1.0),
+        child: Transform.scale(scale: 0.85 + 0.15 * curved.value, child: c),
+      ),
+      child: child,
+    );
+  }
+}
+
+class _Crest extends StatelessWidget {
+  const _Crest({required this.won, required this.draw, required this.accent});
+
+  final bool won;
+  final bool draw;
+  final Color accent;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        width: 82,
+        height: 82,
+        decoration: BoxDecoration(
+          gradient: AppDecor.button(accent),
+          shape: BoxShape.circle,
+          boxShadow: [
+            BoxShadow(
+              color: accent.withValues(alpha: 0.45),
+              blurRadius: 26,
+              offset: const Offset(0, 8),
+            ),
+          ],
+          border: Border.all(
+            color: Colors.white.withValues(alpha: 0.35),
+            width: 2,
+          ),
+        ),
+        child: Icon(
+          won
+              ? Icons.emoji_events_rounded
+              : draw
+                  ? Icons.handshake_rounded
+                  : Icons.flag_rounded,
+          size: 42,
+          color: Colors.white,
+        ),
+      );
 }
 
 class _StandingRow extends StatelessWidget {
@@ -133,58 +304,84 @@ class _StandingRow extends StatelessWidget {
 
   final int place;
   final SeatInfo info;
-  final dynamic palette;
+  final GamePalette palette;
   final bool isWinner;
 
   @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: 5),
-        child: Row(
-          children: [
-            SizedBox(
-              width: 26,
-              child: Text(
-                '$place.',
-                style: TextStyle(
-                  fontWeight: isWinner ? FontWeight.w800 : FontWeight.w500,
-                  color: Theme.of(context)
-                      .colorScheme
-                      .onSurface
-                      .withValues(alpha: isWinner ? 1 : 0.55),
-                ),
-              ),
-            ),
-            PieceIcon(
-              size: PieceSize.medium,
-              seat: info.seat,
-              palette: palette,
-              extent: 26,
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                info.name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: isWinner ? FontWeight.w700 : FontWeight.w500,
-                ),
-              ),
-            ),
-            if (info.isBot && info.botLevel != null)
-              Text(
-                info.botLevel!.name,
-                style: TextStyle(
-                  fontSize: 11,
-                  color: Theme.of(context)
-                      .colorScheme
-                      .onSurface
-                      .withValues(alpha: 0.5),
-                ),
-              ),
-            if (isWinner) const Text('  🏆'),
-          ],
+  Widget build(BuildContext context) {
+    final colour = palette.seat(info.seat);
+    return Container(
+      margin: const EdgeInsets.symmetric(vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(
+        gradient: isWinner
+            ? LinearGradient(
+                colors: [
+                  colour.withValues(alpha: 0.20),
+                  colour.withValues(alpha: 0.06),
+                ],
+              )
+            : null,
+        color: isWinner ? null : Colors.black.withValues(alpha: 0.03),
+        borderRadius: BorderRadius.circular(AppDecor.radiusS),
+        border: Border.all(
+          color: isWinner ? colour.withValues(alpha: 0.5) : Colors.transparent,
+          width: 1.5,
         ),
-      );
+      ),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 24,
+            child: Text(
+              '$place',
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w900,
+                color: Theme.of(context)
+                    .colorScheme
+                    .onSurface
+                    .withValues(alpha: isWinner ? 1 : 0.45),
+              ),
+            ),
+          ),
+          PieceIcon(
+            size: PieceSize.medium,
+            seat: info.seat,
+            palette: palette,
+            extent: 28,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              info.name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: isWinner ? FontWeight.w800 : FontWeight.w600,
+              ),
+            ),
+          ),
+          if (info.isBot && info.botLevel != null)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+              decoration: BoxDecoration(
+                color: Colors.black.withValues(alpha: 0.08),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Text(
+                info.botLevel!.name,
+                style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700),
+              ),
+            ),
+          if (isWinner)
+            const Padding(
+              padding: EdgeInsets.only(left: 6),
+              child: Icon(Icons.emoji_events_rounded, size: 18),
+            ),
+        ],
+      ),
+    );
+  }
 }

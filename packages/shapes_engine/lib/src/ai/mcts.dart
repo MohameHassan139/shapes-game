@@ -91,12 +91,15 @@ class MctsSearch {
   }
 
   /// Ranked root moves by mean reward — for hints and deliberate blundering.
-  List<ScoredMove> rankRootMoves(Duration budget) {
+  List<ScoredMove> rankRootMoves(
+    Duration budget, {
+    int maxSimulations = 1 << 30,
+  }) {
     final deadline = DateTime.now().add(budget);
     final root = _makeNode(node.turn);
     if (root.moves.isEmpty) return const [];
     simulations = 0;
-    while (true) {
+    while (simulations < maxSimulations) {
       _iterate(root);
       simulations++;
       if (simulations & 0x3F == 0 && DateTime.now().isAfter(deadline)) break;

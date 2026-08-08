@@ -13,6 +13,7 @@ class GameLaunch {
     this.onlineGameId,
     this.localSeat = 0,
     this.turnSeconds,
+    this.startingSeat = 0,
   });
 
   final LaunchMode mode;
@@ -21,6 +22,10 @@ class GameLaunch {
   final String? onlineGameId;
   final int localSeat;
   final int? turnSeconds;
+
+  /// Which seat opens. Rotated between games — see
+  /// `SettingsNotifier.nextStartingSeat`.
+  final int startingSeat;
 
   /// Builds the seat list for an offline game: seat 0 is the human, the rest
   /// are bots of the chosen difficulty (or all humans for pass-and-play).

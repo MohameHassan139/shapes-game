@@ -16,9 +16,12 @@ class LocalGameController extends GameController {
     required List<SeatInfo> seats,
     this.allowUndo = true,
     this.allowHints = true,
+    int startingSeat = 0,
     BotRunner? runner,
   })  : _runner = runner ?? BotRunner(),
-        _state = GameState.initial(config),
+        _startingSeat = startingSeat % config.playerCount,
+        _state = GameState.initial(config,
+            startingSeat: startingSeat % config.playerCount),
         _seats = seats,
         _config = config {
     _meta = GameMeta(
@@ -40,6 +43,11 @@ class LocalGameController extends GameController {
   final bool allowHints;
 
   final List<GameState> _history = [];
+
+  /// Who opened this game. Rotated on every rematch — moving first is a large
+  /// advantage in this game (at 2 players it is a proven forced win), so a
+  /// fixed starter would decide the match before a piece is placed.
+  int _startingSeat;
 
   GameState _state;
   late GameMeta _meta;
@@ -158,7 +166,10 @@ class LocalGameController extends GameController {
   @override
   Future<void> requestRematch() async {
     _botGeneration++;
-    _state = GameState.initial(_config);
+    // Rotate who opens. Without this, a rematch is the same coin flip every
+    // time and the same side wins every time.
+    _startingSeat = (_startingSeat + 1) % _config.playerCount;
+    _state = GameState.initial(_config, startingSeat: _startingSeat);
     _history
       ..clear()
       ..add(_state);
@@ -166,6 +177,9 @@ class LocalGameController extends GameController {
     _notify();
     unawaited(_maybeRunBots());
   }
+
+  /// Whose turn it was at the opening of the current game.
+  int get startingSeat => _startingSeat;
 
   /// Full move list, for the replay viewer and post-game analysis.
   List<Move> get moveHistory => [

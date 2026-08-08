@@ -2,6 +2,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../features/game/flame/shapes_flame_game.dart';
+import '../services/audio_service.dart';
+import '../services/sfx_generator.dart';
 import 'settings.dart';
 
 /// Sound + haptics for board events.
@@ -39,24 +41,15 @@ class FeedbackService {
   }
 
   void _sound(BoardEvent event) {
-    // Audio assets are optional at this stage; SystemSound gives us a real
-    // click on both platforms without shipping any files.
-    switch (event) {
-      case BoardEvent.select:
-      case BoardEvent.place:
-      case BoardEvent.opponentPlace:
-        SystemSound.play(SystemSoundType.click);
-      case BoardEvent.illegal:
-      case BoardEvent.win:
-      case BoardEvent.lose:
-      case BoardEvent.draw:
-        break;
-    }
+    _ref.read(audioServiceProvider).playBoardEvent(event);
   }
 
   void tap() {
-    if (_settings.haptics) HapticFeedback.selectionClick();
+    final s = _settings;
+    if (s.haptics) HapticFeedback.selectionClick();
+    if (s.sound) _ref.read(audioServiceProvider).playSfx(SfxType.tap);
   }
 }
 
 final feedbackProvider = Provider<FeedbackService>(FeedbackService.new);
+

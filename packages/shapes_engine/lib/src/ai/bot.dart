@@ -71,10 +71,22 @@ class Bot {
     }
 
     // --- search ------------------------------------------------------------
-    final ranked = _rank(state, node, budget);
-    if (ranked.isEmpty) return BotDecision(legal[_random.nextInt(legal.length)]);
+    //
+    // Strength is set primarily by **search depth**, not by the time budget.
+    // Budget alone does not work here: the game is small enough that every
+    // tier finishes its search well inside its budget, so giving Master more
+    // milliseconds than Hard changed nothing and the whole ladder collapsed
+    // into a single strength.
+    final blundering = profile.blunderRate > 0 &&
+        _random.nextDouble() < profile.blunderRate;
 
-    final chosen = _applyBlunder(ranked);
+    final ScoredMove? chosen = blundering
+        ? _blunderMove(state, node, budget)
+        : _bestMove(state, node, budget);
+
+    if (chosen == null) {
+      return BotDecision(legal[_random.nextInt(legal.length)]);
+    }
     return BotDecision(
       chosen.move,
       score: chosen.score,
@@ -82,39 +94,50 @@ class Bot {
     );
   }
 
-  List<ScoredMove> _rank(GameState state, SearchNode node, Duration budget) {
-    if (state.playerCount == 2 && !state.config.teams) {
-      final nm = Negamax(node, ttBits: profile.difficulty == Difficulty.master ? 20 : 18)
-        ..seesForks = profile.seesForks;
-      if (profile.blunderRate <= 0) {
-        final best = nm.search(budget, maxDepth: profile.maxDepth);
-        return best == null ? const [] : [best];
-      }
-      // Lower tiers need a ranked list so they can blunder plausibly.
-      final depth = profile.difficulty == Difficulty.easy ? 1 : 3;
-      return nm.rankRootMoves(budget, depth: depth);
+  ScoredMove? _bestMove(GameState state, SearchNode node, Duration budget) {
+    if (_useNegamax(state)) {
+      final nm = Negamax(
+        node,
+        ttBits: profile.difficulty == Difficulty.master ? 20 : 18,
+      )..seesForks = profile.seesForks;
+      return nm.search(budget, maxDepth: profile.maxDepth);
     }
-
-    final mcts = MctsSearch(node, random: _random);
-    if (profile.difficulty == Difficulty.easy) {
-      mcts
-        ..playoutWinChance = 0.4
-        ..playoutBlockChance = 0.15;
-    }
-    if (profile.blunderRate <= 0) {
-      final best = mcts.search(budget);
-      return best == null ? const [] : [best];
-    }
-    return mcts.rankRootMoves(budget);
+    return _mcts(node).search(budget, maxSimulations: profile.maxSimulations);
   }
 
-  ScoredMove _applyBlunder(List<ScoredMove> ranked) {
-    if (profile.blunderRate <= 0 || ranked.length == 1) return ranked.first;
-    if (_random.nextDouble() >= profile.blunderRate) return ranked.first;
-    // Choose from the top N rather than at random: a random move reads as
-    // broken, a slightly inferior one reads as human.
+  /// A deliberately inferior move, chosen from the top N rather than at
+  /// random — a random move reads as broken, a slightly worse one reads as
+  /// human.
+  ScoredMove? _blunderMove(GameState state, SearchNode node, Duration budget) {
+    final ranked = _useNegamax(state)
+        ? (Negamax(node, ttBits: 16)..seesForks = profile.seesForks)
+            .rankRootMoves(budget, depth: profile.blunderDepth)
+        : _mcts(node).rankRootMoves(
+            budget,
+            maxSimulations: profile.maxSimulations ~/ 4,
+          );
+    if (ranked.isEmpty) return null;
     final n = profile.blunderRank.clamp(1, ranked.length);
     return ranked[_random.nextInt(n)];
+  }
+
+  bool _useNegamax(GameState state) =>
+      state.playerCount == 2 && !state.config.teams;
+
+  MctsSearch _mcts(SearchNode node) {
+    final mcts = MctsSearch(node, random: _random);
+    if (profile.difficulty == Difficulty.easy) {
+      // Weak rollouts as well as few of them, so Easy is beatable at 3-4
+      // players too — not just at 2.
+      mcts
+        ..playoutWinChance = 0.35
+        ..playoutBlockChance = 0.10;
+    } else if (profile.difficulty == Difficulty.medium) {
+      mcts
+        ..playoutWinChance = 0.7
+        ..playoutBlockChance = 0.45;
+    }
+    return mcts;
   }
 
   HintReason _explain(GameState state, Move move, int score) {

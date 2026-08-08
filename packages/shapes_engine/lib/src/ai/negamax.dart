@@ -164,8 +164,12 @@ class Negamax {
       if (completed && bestSlot >= 0) {
         best = ScoredMove(Move.fromSlot(bestSlot), bestScore);
         stats.depth = depth;
-        // A forced win or loss is fully resolved; deeper search adds nothing.
-        if (bestScore.abs() >= Eval.winScore - _maxPly) break;
+        // Stop on a proven WIN: the line is forced and depth cannot improve
+        // on it. Deliberately do not stop on a proven loss — a deeper search
+        // occasionally refutes a shallow "loss", and when the loss is real,
+        // continuing lets mate-distance scoring pick the most resistant line
+        // rather than resigning itself to the quickest one.
+        if (bestScore >= Eval.winScore - _maxPly) break;
       }
       if (_stop || _outOfTime()) {
         stats.timedOut = true;

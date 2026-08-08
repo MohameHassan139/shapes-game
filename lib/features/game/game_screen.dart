@@ -10,6 +10,7 @@ import '../../app/l10n/app_localizations.dart';
 import '../../app/router.dart';
 import '../../core/feedback.dart';
 import '../../core/settings.dart';
+import '../common/game_backdrop.dart';
 import '../online/online_game_controller.dart';
 import '../setup/game_launch.dart';
 import 'controller/game_controller.dart';
@@ -61,6 +62,7 @@ class _GameScreenState extends ConsumerState<GameScreen> {
       seats: widget.launch.seats,
       allowUndo: widget.launch.mode != LaunchMode.online,
       allowHints: true,
+      startingSeat: widget.launch.startingSeat,
     );
   }
 
@@ -103,6 +105,9 @@ class _GameScreenState extends ConsumerState<GameScreen> {
       isDismissible: false,
       enableDrag: false,
       isScrollControlled: true,
+      // The sheet paints its own gradient and confetti layer, so the default
+      // surface would clip the celebration.
+      backgroundColor: Colors.transparent,
       builder: (_) => ResultSheet(
         state: _controller.state,
         meta: _controller.meta,
@@ -189,7 +194,11 @@ class _GameScreenState extends ConsumerState<GameScreen> {
         }
       },
       child: Scaffold(
-        body: SafeArea(
+        body: GameBackdrop(
+          palette: settings.palette,
+          animate: false, // the board is the focus during play
+          density: 5,
+          child: SafeArea(
           child: Column(
             children: [
               GameHud(
@@ -238,6 +247,7 @@ class _GameScreenState extends ConsumerState<GameScreen> {
                 },
               ),
             ],
+          ),
           ),
         ),
       ),

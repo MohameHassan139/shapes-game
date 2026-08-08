@@ -22,6 +22,7 @@ class AppSettings {
     this.lastDifficulty = Difficulty.medium,
     this.tutorialDone = false,
     this.unlockedDifficulty = Difficulty.medium,
+    this.gameCounter = 0,
   });
 
   final bool sound;
@@ -47,6 +48,9 @@ class AppSettings {
   /// Tiers above this are locked until the one below is beaten.
   final Difficulty unlockedDifficulty;
 
+  /// Offline games started. Drives the alternating opening seat.
+  final int gameCounter;
+
   GamePalette get palette => GamePalette.byId(themeId);
 
   Locale? get locale => localeCode == null ? null : Locale(localeCode!);
@@ -69,6 +73,7 @@ class AppSettings {
     Difficulty? lastDifficulty,
     bool? tutorialDone,
     Difficulty? unlockedDifficulty,
+    int? gameCounter,
   }) =>
       AppSettings(
         sound: sound ?? this.sound,
@@ -85,6 +90,7 @@ class AppSettings {
         lastDifficulty: lastDifficulty ?? this.lastDifficulty,
         tutorialDone: tutorialDone ?? this.tutorialDone,
         unlockedDifficulty: unlockedDifficulty ?? this.unlockedDifficulty,
+        gameCounter: gameCounter ?? this.gameCounter,
       );
 }
 
@@ -110,6 +116,7 @@ class SettingsNotifier extends StateNotifier<AppSettings> {
         tutorialDone: p.getBool('tutorialDone') ?? false,
         unlockedDifficulty:
             Difficulty.fromName(p.getString('unlocked') ?? 'medium'),
+        gameCounter: p.getInt('gameCounter') ?? 0,
       );
 
   Future<void> _persist(AppSettings s) async {
@@ -128,6 +135,7 @@ class SettingsNotifier extends StateNotifier<AppSettings> {
       _prefs.setString('lastDifficulty', s.lastDifficulty.name),
       _prefs.setBool('tutorialDone', s.tutorialDone),
       _prefs.setString('unlocked', s.unlockedDifficulty.name),
+      _prefs.setInt('gameCounter', s.gameCounter),
       if (s.localeCode != null)
         _prefs.setString('locale', s.localeCode!)
       else
@@ -159,6 +167,18 @@ class SettingsNotifier extends StateNotifier<AppSettings> {
           lastDifficulty: difficulty,
         ),
       );
+
+  /// Which seat opens the next offline game, rotating every time.
+  ///
+  /// Moving first is a large advantage here — at 2 players it is a *proven*
+  /// forced win — so a player who always opens beats every difficulty, and one
+  /// who never opens loses to all of them. Alternating is the only fair
+  /// arrangement, and it is deterministic so it feels fair rather than lucky.
+  int nextStartingSeat(int playerCount) {
+    final seat = state.gameCounter % playerCount;
+    _persist(state.copyWith(gameCounter: state.gameCounter + 1));
+    return seat;
+  }
 
   /// Beating a tier unlocks the next one up.
   void recordAiWin(Difficulty beaten) {

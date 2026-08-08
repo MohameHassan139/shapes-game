@@ -43,3 +43,7 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+
+# Node dependencies (Cloud Functions + rules tests)
+node_modules/
+functions/lib/

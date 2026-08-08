@@ -27,12 +27,18 @@ class DifficultyProfile {
     required this.useOpeningBook,
     this.takeWinChance = 1.0,
     this.maxDepth = 40,
+    this.maxSimulations = 40000,
+    this.blunderDepth = 2,
   });
 
   final Difficulty difficulty;
 
-  /// Wall-clock thinking budget. Budget rather than node count, so an old
-  /// low-end Android and a new iPhone play at the same strength.
+  /// Wall-clock ceiling on thinking time.
+  ///
+  /// A ceiling, not the strength dial. This game is small enough that every
+  /// tier finishes its search well inside its budget, so extra milliseconds
+  /// bought nothing and the whole ladder collapsed into one strength.
+  /// [maxDepth] and [maxSimulations] are what actually separate the tiers.
   final Duration budget;
 
   final bool takesWins;
@@ -51,7 +57,14 @@ class DifficultyProfile {
   /// Easy only sometimes notices a win that is right in front of it.
   final double takeWinChance;
 
+  /// Search-depth cap. The primary strength dial at 2 players.
   final int maxDepth;
+
+  /// Rollout cap for the 3- and 4-player MCTS. The strength dial there.
+  final int maxSimulations;
+
+  /// Depth used when producing the ranked list a blunder is drawn from.
+  final int blunderDepth;
 
   static const _profiles = <Difficulty, DifficultyProfile>{
     Difficulty.easy: DifficultyProfile(
@@ -67,37 +80,47 @@ class DifficultyProfile {
       seesForks: false,
       useOpeningBook: false,
       maxDepth: 2,
+      maxSimulations: 80,
+      blunderDepth: 1,
     ),
     Difficulty.medium: DifficultyProfile(
       difficulty: Difficulty.medium,
       budget: Duration(milliseconds: 350),
       takesWins: true,
       blocksWins: true,
-      blunderRate: 0.25,
+      blunderRate: 0.30,
       blunderRank: 4,
       seesForks: false,
       useOpeningBook: false,
       maxDepth: 4,
+      maxSimulations: 600,
+      blunderDepth: 2,
     ),
     Difficulty.hard: DifficultyProfile(
       difficulty: Difficulty.hard,
       budget: Duration(milliseconds: 800),
       takesWins: true,
       blocksWins: true,
-      blunderRate: 0.06,
-      blunderRank: 2,
+      blunderRate: 0.10,
+      blunderRank: 3,
       seesForks: true,
       useOpeningBook: false,
+      maxDepth: 6,
+      maxSimulations: 5000,
+      blunderDepth: 3,
     ),
     Difficulty.veryHard: DifficultyProfile(
       difficulty: Difficulty.veryHard,
       budget: Duration(milliseconds: 1500),
       takesWins: true,
       blocksWins: true,
-      blunderRate: 0.0,
-      blunderRank: 1,
+      blunderRate: 0.02,
+      blunderRank: 2,
       seesForks: true,
       useOpeningBook: true,
+      maxDepth: 12,
+      maxSimulations: 25000,
+      blunderDepth: 4,
     ),
     Difficulty.master: DifficultyProfile(
       difficulty: Difficulty.master,
@@ -108,12 +131,19 @@ class DifficultyProfile {
       blunderRank: 1,
       seesForks: true,
       useOpeningBook: true,
+      // Unbounded: search to the end of the game if the budget allows.
+      maxDepth: 40,
+      maxSimulations: 120000,
     ),
   };
 
   static DifficultyProfile of(Difficulty d) => _profiles[d]!;
 
-  DifficultyProfile copyWith({Duration? budget, int? maxDepth}) =>
+  DifficultyProfile copyWith({
+    Duration? budget,
+    int? maxDepth,
+    int? maxSimulations,
+  }) =>
       DifficultyProfile(
         difficulty: difficulty,
         budget: budget ?? this.budget,
@@ -125,6 +155,8 @@ class DifficultyProfile {
         useOpeningBook: useOpeningBook,
         takeWinChance: takeWinChance,
         maxDepth: maxDepth ?? this.maxDepth,
+        maxSimulations: maxSimulations ?? this.maxSimulations,
+        blunderDepth: blunderDepth,
       );
 }
 
