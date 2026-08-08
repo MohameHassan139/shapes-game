@@ -1,0 +1,118 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+env:
+  FLUTTER_VERSION: '3.41.2'
+
+jobs:
+  engine:
+    name: Engine (pure Dart)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: '3.11.0'
+
+      - name: Enforce zero Flutter/Firebase deps in the engine
+        # The moment someone imports flutter/material.dart into the engine it
+        # stops being testable in plain `dart test` and the whole value of the
+        # package evaporates. Fail loudly.
+        run: |
+          if grep -rn "package:flutter\|package:firebase\|package:cloud_firestore" \
+               packages/shapes_engine/lib; then
+            echo "::error::shapes_engine must stay dependency-free"
+            exit 1
+          fi
+
+      - run: dart pub get
+        working-directory: packages/shapes_engine
+      - run: dart analyze --fatal-infos
+        working-directory: packages/shapes_engine
+      - run: dart test --coverage=coverage
+        working-directory: packages/shapes_engine
+
+  vectors:
+    name: Cross-engine rule vectors
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: '3.11.0'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - run: dart pub get
+
+      - name: Regenerate the fixture and fail on any diff
+        # If the rules changed, the fixture must be regenerated deliberately.
+        run: |
+          dart run tool/gen_rule_vectors.dart
+          git diff --exit-code test/fixtures/rule_vectors.json \
+            || (echo "::error::rule_vectors.json is stale — run tool/gen_rule_vectors.dart" && exit 1)
+
+      - run: npm ci
+        working-directory: functions
+      - run: npx tsc --noEmit
+        working-directory: functions
+      - name: Dart and TypeScript engines must agree
+        run: npx jest
+        working-directory: functions
+
+  app:
+    name: Flutter app
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+
+      - run: flutter pub get
+      - run: flutter analyze
+      - run: flutter test
+
+  rules:
+    name: Firestore security rules
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Reject any wide-open rule
+        run: |
+          if grep -nE "allow (read|write|read, write): if true" firebase/firestore.rules; then
+            echo "::error::wide-open rule found"
+            exit 1
+          fi
+
+      - run: npm ci
+        working-directory: firebase/test
+      - run: npm test
+        working-directory: firebase/test
+
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    needs: [engine, app]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+      - run: flutter pub get
+      - run: flutter build apk --debug

@@ -1,0 +1,48 @@
+{
+  "project_info": {
+    "project_number": "981020023108",
+    "project_id": "tajarib-6ae2a",
+    "storage_bucket": "tajarib-6ae2a.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:981020023108:android:07eaa70ec1a13a9281df11",
+        "android_client_info": {
+          "package_name": "com.example.tajarib"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAy_eVF5k4XPq160Bm-W0zdgjHjSl2FL0s"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:981020023108:android:2e0603948ea563d481df11",
+        "android_client_info": {
+          "package_name": "com.tajarib.shapes_game"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAy_eVF5k4XPq160Bm-W0zdgjHjSl2FL0s"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

@@ -1,0 +1,31 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+
+    "status": {
+      "$uid": {
+        ".read": "auth != null",
+        ".write": "auth != null && auth.uid == $uid",
+        ".validate": "newData.hasChildren(['state', 'lastChanged'])",
+        "state": {
+          ".validate": "newData.isString() && newData.val().matches(/^(online|in_game|away|offline)$/)"
+        },
+        "gameId": {
+          ".validate": "newData.isString() || newData.val() == null"
+        },
+        "lastChanged": {
+          ".validate": "newData.isNumber()"
+        },
+        "sessions": {
+          "$installId": {
+            ".validate": "newData.isBoolean()"
+          }
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
+    }
+  }
+}

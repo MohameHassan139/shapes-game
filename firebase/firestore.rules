@@ -1,0 +1,315 @@
+rules_version = '2';
+
+// Shapes Game security rules.
+//
+// The structural half of move legality is enforced here: turn order, single
+// slot per write, slot was empty, claimed for yourself, immutables unchanged.
+// Rules have no loops and no bitwise operators, so they cannot evaluate the 49
+// win patterns — that is verified asynchronously by the onMoveWritten
+// function, which runs the real engine and rolls back a falsified win.
+// See docs/05 §5.1.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ------------------------------------------------------------- helpers
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function uid() {
+      return request.auth.uid;
+    }
+
+    function isOwner(userId) {
+      return signedIn() && uid() == userId;
+    }
+
+    function unchanged(before, after, fields) {
+      return !after.diff(before).affectedKeys().hasAny(fields);
+    }
+
+    function seatIndexOf(game, userId) {
+      // seats is an array of maps; find the index whose uid matches.
+      return game.seats.size() > 0 &&
+             game.seats[0].uid == userId ? 0 :
+             game.seats.size() > 1 && game.seats[1].uid == userId ? 1 :
+             game.seats.size() > 2 && game.seats[2].uid == userId ? 2 :
+             game.seats.size() > 3 && game.seats[3].uid == userId ? 3 : -1;
+    }
+
+    function isParticipant(game) {
+      return signedIn() && game.playerUids.hasAny([uid()]);
+    }
+
+    // --------------------------------------------------------------- users
+
+    match /users/{userId} {
+      allow read: if signedIn();
+
+      allow create: if isOwner(userId)
+                    && request.resource.data.displayName is string
+                    && request.resource.data.displayName.size() >= 1
+                    && request.resource.data.displayName.size() <= 24
+                    && request.resource.data.tag is string
+                    // Ratings and stats are server-owned from the start.
+                    && request.resource.data.rating.casual == 1200
+                    && request.resource.data.stats.played == 0
+                    && request.resource.data.stats.won == 0;
+
+      // Explicit whitelist: anything not listed here is server-only, which is
+      // what stops a client editing its own rating, stats or ban flag.
+      allow update: if isOwner(userId)
+                    && request.resource.data.diff(resource.data)
+                         .affectedKeys()
+                         .hasOnly([
+                           'displayName', 'nameLower', 'avatarId', 'locale',
+                           'settings', 'lastSeenAt'
+                         ]);
+
+      allow delete: if false;
+
+      // Blocked lists and FCM tokens live here so nobody else can read them —
+      // a blocked user must not be able to see that they were blocked.
+      match /private/{doc} {
+        allow read, write: if isOwner(userId);
+      }
+
+      // Friendship edges are written transactionally by respondToRequest on
+      // both sides, so a user must be able to write the other side's edge.
+      match /friends/{friendId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId) || isOwner(friendId);
+        allow delete: if isOwner(userId) || isOwner(friendId);
+        allow update: if isOwner(userId);
+      }
+
+      match /history/{gameId} {
+        allow read: if isOwner(userId);
+        allow write: if false;
+      }
+
+      match /achievements/{achId} {
+        allow read: if isOwner(userId);
+        allow write: if false;
+      }
+    }
+
+    // ----------------------------------------------------- friend requests
+
+    match /friendRequests/{requestId} {
+      allow read: if signedIn()
+                  && (resource.data.from == uid() || resource.data.to == uid());
+
+      allow create: if signedIn()
+                    && request.resource.data.from == uid()
+                    && request.resource.data.to != uid()
+                    && request.resource.data.status == 'pending'
+                    // Deterministic id makes duplicates impossible.
+                    && requestId == uid() + '_' + request.resource.data.to;
+
+      // Only the recipient may accept or decline; only the sender may cancel.
+      allow update: if signedIn()
+                    && ((resource.data.to == uid()
+                         && request.resource.data.status in ['accepted', 'declined'])
+                        || (resource.data.from == uid()
+                            && request.resource.data.status == 'cancelled'))
+                    && unchanged(resource.data, request.resource.data,
+                                 ['from', 'to', 'participants', 'createdAt']);
+
+      allow delete: if false;
+    }
+
+    // --------------------------------------------------------------- games
+
+    match /games/{gameId} {
+
+      function game() { return resource.data; }
+      function next() { return request.resource.data; }
+      function mySeat() { return seatIndexOf(game(), uid()); }
+
+      function addedSlots() {
+        return next().board.diff(game().board).affectedKeys();
+      }
+
+      // Everything about a game that a move must not touch.
+      function immutablesUnchanged() {
+        return next().config == game().config
+            && next().seats == game().seats
+            && next().mode == game().mode
+            && next().createdAt == game().createdAt
+            && next().playerUids == game().playerUids;
+      }
+
+      function isLegalMove() {
+        return game().status == 'active'
+            && mySeat() >= 0
+            && game().turn == mySeat()
+            // Exactly one slot added, and it must not have existed before.
+            && addedSlots().size() == 1
+            && !game().board.keys().hasAny(addedSlots())
+            // The added slot must be claimed for the mover, nobody else.
+            && next().board[addedSlots()[0]] == mySeat()
+            && next().moveCount == game().moveCount + 1
+            && next().lastMoveSeat == mySeat()
+            // Server clock only — a client cannot fake a turn deadline.
+            && next().turnStartedAt == request.time
+            && immutablesUnchanged();
+      }
+
+      function isResign() {
+        return game().status == 'active'
+            && mySeat() >= 0
+            && next().status == 'finished'
+            && next().result.type == 'forfeit'
+            && next().result.seat == mySeat()
+            && next().board == game().board
+            && immutablesUnchanged();
+      }
+
+      function isRematchVote() {
+        return game().status == 'finished'
+            && mySeat() >= 0
+            && next().diff(game()).affectedKeys()
+                 .hasOnly(['rematch', 'updatedAt']);
+      }
+
+      function isJoin() {
+        return game().status == 'waiting'
+            && next().seats.size() > game().seats.size()
+            && next().seats.size() <= game().config.playerCount
+            && next().playerUids.hasAll(game().playerUids)
+            && next().board == game().board
+            && next().config == game().config
+            && next().mode == game().mode;
+      }
+
+      function isConnectionUpdate() {
+        return mySeat() >= 0
+            && next().diff(game()).affectedKeys().hasOnly(['seats'])
+            && next().seats.size() == game().seats.size();
+      }
+
+      allow read: if signedIn();
+
+      // Rooms and matchmaking create games. A direct client create would let
+      // someone fabricate a finished game with themselves as the winner.
+      allow create: if signedIn()
+                    && request.resource.data.hostUid == uid()
+                    && request.resource.data.status == 'waiting'
+                    && request.resource.data.moveCount == 0
+                    && request.resource.data.board.size() == 0
+                    && request.resource.data.result == null;
+
+      allow update: if signedIn()
+                    && (isLegalMove() || isResign() || isRematchVote()
+                        || isJoin() || isConnectionUpdate());
+
+      allow delete: if false;
+
+      // Append-only audit trail. This is what onMoveWritten replays to
+      // recompute the board during a dispute.
+      match /moves/{ply} {
+        allow read: if signedIn();
+        allow create: if signedIn()
+                      && request.resource.data.seat ==
+                           seatIndexOf(get(/databases/$(database)/documents/games/$(gameId)).data, uid())
+                      && request.resource.data.slot is int
+                      && request.resource.data.slot >= 0
+                      && request.resource.data.slot < 27;
+        allow update, delete: if false;
+      }
+
+      match /chat/{msgId} {
+        allow read: if signedIn();
+        allow create: if signedIn()
+                      && request.resource.data.from == uid()
+                      && request.resource.data.type in
+                           ['text', 'emote', 'quick', 'invite']
+                      && request.resource.data.body is string
+                      && request.resource.data.body.size() <= 300
+                      && request.resource.data.at == request.time;
+        allow update, delete: if false;
+      }
+    }
+
+    // --------------------------------------------------------------- rooms
+
+    match /rooms/{code} {
+      allow read: if signedIn();
+      allow create: if signedIn() && request.resource.data.hostUid == uid();
+      allow update, delete: if false;
+    }
+
+    // --------------------------------------------------------- matchmaking
+
+    match /matchmaking/{ticketId} {
+      allow read: if signedIn() && resource.data.uid == uid();
+      allow create: if signedIn()
+                    && request.resource.data.uid == uid()
+                    && request.resource.data.status == 'searching'
+                    && request.resource.data.playerCount in [2, 3, 4];
+      // Cancel only; the matchmaker owns every other transition.
+      allow update: if signedIn()
+                    && resource.data.uid == uid()
+                    && request.resource.data.status == 'cancelled';
+      allow delete: if false;
+    }
+
+    // ---------------------------------------------------------------- chat
+
+    match /chats/{chatId} {
+      function isMember() {
+        return signedIn() && uid() in resource.data.members;
+      }
+
+      allow read: if isMember();
+      allow create: if signedIn()
+                    && uid() in request.resource.data.members
+                    && request.resource.data.members.size() == 2;
+      allow update: if signedIn()
+                    && uid() in request.resource.data.members;
+      allow delete: if false;
+
+      match /messages/{msgId} {
+        function chatMembers() {
+          return get(/databases/$(database)/documents/chats/$(chatId)).data.members;
+        }
+
+        allow read: if signedIn() && uid() in chatMembers();
+        allow create: if signedIn()
+                      && uid() in chatMembers()
+                      && request.resource.data.from == uid()
+                      && request.resource.data.body is string
+                      && request.resource.data.body.size() > 0
+                      && request.resource.data.body.size() <= 300
+                      && request.resource.data.at == request.time;
+        allow update, delete: if false;
+      }
+    }
+
+    // -------------------------------------------------------- leaderboards
+
+    match /leaderboards/{scope}/entries/{entryId} {
+      allow read: if signedIn();
+      allow write: if false;
+    }
+
+    // Moderation reports are write-only from the client.
+    match /reports/{reportId} {
+      allow read: if false;
+      allow create: if signedIn() && request.resource.data.from == uid();
+      allow update, delete: if false;
+    }
+
+    match /moderation/{doc} {
+      allow read, write: if false;
+    }
+
+    // Deny by default — anything not matched above is inaccessible.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
