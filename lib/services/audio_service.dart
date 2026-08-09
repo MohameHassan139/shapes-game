@@ -1,6 +1,8 @@
-import 'dart:typed_data';
+import 'dart:async';
 
-import 'package:audioplayers/audioplayers.dart';
+// flame_audio re-exports audioplayers (AudioPlayer, Source, ...), and
+// foundation provides Uint8List — importing either directly would mean
+// depending on a package this app does not declare.
 import 'package:flame_audio/flame_audio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -125,9 +127,16 @@ class AudioService with WidgetsBindingObserver {
         SfxType.tap => 'tap.wav',
       };
 
-      FlameAudio.play(sfxName, volume: 0.75).catchError((_) {
-        _playCachedSfx(type);
-      });
+      // `catchError` on a Future<AudioPlayer> has to return an AudioPlayer,
+      // which we have no way to produce on failure. Handle it with an async
+      // wrapper instead, so the fallback runs and nothing is left to return.
+      unawaited(() async {
+        try {
+          await FlameAudio.play(sfxName, volume: 0.75);
+        } catch (_) {
+          _playCachedSfx(type);
+        }
+      }());
     } catch (_) {
       _playCachedSfx(type);
     }
