@@ -209,13 +209,24 @@ class DifficultyProfile {
 }
 ```
 
+Budgets are ceilings, not strength dials — `maxDepth` and `maxSimulations` separate the
+tiers. At 2 players every tier finishes far inside its ceiling (easy and medium search in
+2–15 ms), so the ceiling only bites at 3–4 players where the branching factor explodes.
+They were cut roughly 3× after measuring: master was spending 1.3 s per move at 4
+players, which reads as a hung app rather than a thinking opponent. The ladder bench
+confirms the ordering survived — each tier still converts 93–100 % against the one below.
+
+The perceived wait is `max(search, BotRunner.minThinkTime)`. That floor is 120 ms, and
+exists only so a reply does not land before the player's finger has lifted; it was 450 ms,
+which meant the easy bot — searching in 2 ms — spent 99 % of its "thinking" doing nothing.
+
 | Tier | Budget | Takes wins | Blocks wins | Blunder rate | Sees forks | Book | Feel |
 |---|---|---|---|---|---|---|---|
-| **Easy** | 150 ms | 35 % of the time | No | 0.55 | No | No | A young child or a first-timer. Loses to a beginner who is paying attention. |
-| **Medium** | 350 ms | Yes | Yes | 0.25 | No | No | Solid casual player. Never hangs a win-in-one, but misses forks. |
-| **Hard** | 800 ms | Yes | Yes | 0.06 | Yes | No | Beats most casual players. Occasional deliberate slip keeps it beatable. |
-| **Very Hard** | 1500 ms | Yes | Yes | 0.0 | Yes | Yes | Punishes every mistake. A strong human wins maybe 1 in 4. |
-| **Master** | 2500 ms + deeper TT | Yes | Yes | 0.0 | Yes | Yes (deeper) | Near-optimal at 2P; ruthless at 3–4P. Intended to be very hard to beat. |
+| **Easy** | 100 ms | 35 % of the time | No | 0.55 | No | No | A young child or a first-timer. Loses to a beginner who is paying attention. |
+| **Medium** | 200 ms | Yes | Yes | 0.25 | No | No | Solid casual player. Never hangs a win-in-one, but misses forks. |
+| **Hard** | 300 ms | Yes | Yes | 0.06 | Yes | No | Beats most casual players. Occasional deliberate slip keeps it beatable. |
+| **Very Hard** | 450 ms | Yes | Yes | 0.0 | Yes | Yes | Punishes every mistake. A strong human wins maybe 1 in 4. |
+| **Master** | 700 ms + deeper TT | Yes | Yes | 0.0 | Yes | Yes (deeper) | Near-optimal at 2P; ruthless at 3–4P. Intended to be very hard to beat. |
 
 ### 4.1 On blundering honestly
 

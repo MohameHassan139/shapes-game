@@ -39,10 +39,6 @@ service cloud.firestore {
              game.seats.size() > 3 && game.seats[3].uid == userId ? 3 : -1;
     }
 
-    function isParticipant(game) {
-      return signedIn() && game.playerUids.hasAny([uid()]);
-    }
-
     // --------------------------------------------------------------- users
 
     match /users/{userId} {
@@ -60,12 +56,15 @@ service cloud.firestore {
 
       // Explicit whitelist: anything not listed here is server-only, which is
       // what stops a client editing its own rating, stats or ban flag.
+      // `presence` is client-owned: it is written by the player's own
+      // heartbeat, and readers discard it once it goes stale, so the worst a
+      // client can do by lying is misreport its own dot.
       allow update: if isOwner(userId)
                     && request.resource.data.diff(resource.data)
                          .affectedKeys()
                          .hasOnly([
                            'displayName', 'nameLower', 'avatarId', 'locale',
-                           'settings', 'lastSeenAt'
+                           'settings', 'lastSeenAt', 'presence'
                          ]);
 
       allow delete: if false;
@@ -129,10 +128,6 @@ service cloud.firestore {
       function next() { return request.resource.data; }
       function mySeat() { return seatIndexOf(game(), uid()); }
 
-      function addedSlots() {
-        return next().board.diff(game().board).affectedKeys();
-      }
-
       // Everything about a game that a move must not touch.
       function immutablesUnchanged() {
         return next().config == game().config
@@ -142,18 +137,64 @@ service cloud.firestore {
             && next().playerUids == game().playerUids;
       }
 
+      // The slot being claimed is named by `lastSlot` rather than pulled out
+      // of the key set. `affectedKeys()` returns a Set, and Sets are not
+      // indexable in this language: the old `affectedKeys()[0]` was a type
+      // error, which made the whole rule evaluate to a denial and rejected
+      // every single online move. Naming the slot also lets the rule prove
+      // `lastSlot` and the board agree, which the audit trail relies on.
       function isLegalMove() {
+        let slotKey = string(next().lastSlot);
+        let change = next().board.diff(game().board);
         return game().status == 'active'
             && mySeat() >= 0
             && game().turn == mySeat()
-            // Exactly one slot added, and it must not have existed before.
-            && addedSlots().size() == 1
-            && !game().board.keys().hasAny(addedSlots())
+            && next().lastSlot is int
+            && next().lastSlot >= 0
+            && next().lastSlot < 27
+            // Exactly one slot appears, and nothing already on the board is
+            // reassigned or swept away.
+            && change.addedKeys().hasOnly([slotKey])
+            && change.addedKeys().size() == 1
+            && change.changedKeys().size() == 0
+            && change.removedKeys().size() == 0
+            && !game().board.keys().hasAny([slotKey])
             // The added slot must be claimed for the mover, nobody else.
-            && next().board[addedSlots()[0]] == mySeat()
+            && next().board[slotKey] == mySeat()
             && next().moveCount == game().moveCount + 1
             && next().lastMoveSeat == mySeat()
             // Server clock only — a client cannot fake a turn deadline.
+            && next().turnStartedAt == request.time
+            && immutablesUnchanged();
+      }
+
+      /// The host playing a bot's turn for it.
+      ///
+      /// Nothing on the server drives the bots a host adds to fill empty
+      /// seats, so without this a bot-filled game stops dead on the bot's
+      /// first turn. Narrow on purpose: only the host, only while it is
+      /// genuinely a bot seat's turn, and the move still has to be structurally
+      /// legal and claimed for that bot rather than for the host.
+      function isBotMove() {
+        let slotKey = string(next().lastSlot);
+        let change = next().board.diff(game().board);
+        let botSeat = game().turn;
+        return game().status == 'active'
+            && game().hostUid == uid()
+            && botSeat >= 0
+            && botSeat < game().seats.size()
+            && game().seats[botSeat].isBot == true
+            && next().lastSlot is int
+            && next().lastSlot >= 0
+            && next().lastSlot < 27
+            && change.addedKeys().hasOnly([slotKey])
+            && change.addedKeys().size() == 1
+            && change.changedKeys().size() == 0
+            && change.removedKeys().size() == 0
+            && !game().board.keys().hasAny([slotKey])
+            && next().board[slotKey] == botSeat
+            && next().moveCount == game().moveCount + 1
+            && next().lastMoveSeat == botSeat
             && next().turnStartedAt == request.time
             && immutablesUnchanged();
       }
@@ -164,6 +205,34 @@ service cloud.firestore {
             && next().status == 'finished'
             && next().result.type == 'forfeit'
             && next().result.seat == mySeat()
+            && next().board == game().board
+            && immutablesUnchanged();
+      }
+
+      /// A remaining player ending a game the opponent has walked out of.
+      ///
+      /// `isResign` only lets you forfeit *yourself*, which is right — but it
+      /// means a player who force-quits, loses signal or backgrounds the app
+      /// forever leaves the other one staring at a board that can never move.
+      /// Nothing server-side sweeps those games, so the surviving client has
+      /// to be able to end it.
+      ///
+      /// Safe because the deadline is derived from `turnStartedAt`, which is
+      /// a server timestamp written under `isLegalMove`: a client cannot bring
+      /// the claim forward by lying about its own clock, and it can only ever
+      /// forfeit the seat that is actually on move.
+      function isAbandonClaim() {
+        return game().status == 'active'
+            && mySeat() >= 0
+            && game().turn != mySeat()
+            && game().turnDurationSec is int
+            && game().turnStartedAt is timestamp
+            && request.time > game().turnStartedAt
+                 + duration.value(game().turnDurationSec, 's')
+                 + duration.value(20, 's')
+            && next().status == 'finished'
+            && next().result.type == 'forfeit'
+            && next().result.seat == game().turn
             && next().board == game().board
             && immutablesUnchanged();
       }
@@ -180,9 +249,44 @@ service cloud.firestore {
             && next().seats.size() > game().seats.size()
             && next().seats.size() <= game().config.playerCount
             && next().playerUids.hasAll(game().playerUids)
+            // You may only add yourself. Without this a client could seat a
+            // third party — or pad a lobby with strangers it has never met.
+            && next().playerUids.hasAny([uid()])
             && next().board == game().board
             && next().config == game().config
-            && next().mode == game().mode;
+            && next().mode == game().mode
+            // Starting the game must stamp the server clock. Without this a
+            // joiner could backdate the first turn and immediately claim an
+            // abandonment win against a player who has not had a moment to
+            // move. Short-circuits while the lobby is still filling, when
+            // there is no turn to time.
+            && (next().status != 'active'
+                || next().turnStartedAt == request.time);
+      }
+
+      /// The host filling the remaining seats with bots, which starts the game.
+      function isBotFill() {
+        return game().status == 'waiting'
+            && game().hostUid == uid()
+            && next().status == 'active'
+            && next().seats.size() == game().config.playerCount
+            && next().playerUids == game().playerUids
+            && next().board == game().board
+            && next().config == game().config
+            && next().mode == game().mode
+            // Same reasoning as isJoin: the first turn starts now, not
+            // whenever the host would find it convenient.
+            && next().turnStartedAt == request.time;
+      }
+
+      /// The host withdrawing a lobby nobody joined. Quick match opens these
+      /// speculatively, so there has to be a way to take one back off the
+      /// queue — otherwise abandoned lobbies collect forever.
+      function isCancelLobby() {
+        return game().status == 'waiting'
+            && game().hostUid == uid()
+            && next().status == 'aborted'
+            && next().diff(game()).affectedKeys().hasOnly(['status', 'updatedAt']);
       }
 
       function isConnectionUpdate() {
@@ -203,8 +307,10 @@ service cloud.firestore {
                     && request.resource.data.result == null;
 
       allow update: if signedIn()
-                    && (isLegalMove() || isResign() || isRematchVote()
-                        || isJoin() || isConnectionUpdate());
+                    && (isLegalMove() || isBotMove() || isResign()
+                        || isAbandonClaim() || isRematchVote() || isJoin()
+                        || isBotFill() || isCancelLobby()
+                        || isConnectionUpdate());
 
       allow delete: if false;
 
@@ -285,7 +391,25 @@ service cloud.firestore {
                       && request.resource.data.body.size() > 0
                       && request.resource.data.body.size() <= 300
                       && request.resource.data.at == request.time;
-        allow update, delete: if false;
+
+        // Authors may correct their own message for a short while. The window
+        // is what stops an old conversation being quietly rewritten after the
+        // fact, and `editedAt` makes the change visible rather than silent.
+        // `from` and `at` are immutable, so an edit can never change who said
+        // it or reorder the thread.
+        allow update: if signedIn()
+                      && resource.data.from == uid()
+                      && request.resource.data.diff(resource.data)
+                           .affectedKeys().hasOnly(['body', 'editedAt'])
+                      && request.resource.data.body is string
+                      && request.resource.data.body.size() > 0
+                      && request.resource.data.body.size() <= 300
+                      && request.resource.data.editedAt == request.time
+                      && request.time < resource.data.at + duration.value(15, 'm');
+
+        // Deleting your own message stays available indefinitely: being able
+        // to take something back is not a time-limited need.
+        allow delete: if signedIn() && resource.data.from == uid();
       }
     }
 

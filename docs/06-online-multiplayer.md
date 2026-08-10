@@ -197,9 +197,8 @@ Implementation:
 
 - `turnStartedAt` is a **server** timestamp. Clients never write a client clock into it.
 - Clients compute the countdown as `turnStartedAt + turnDurationSec - estimatedServerNow`,
-  where `estimatedServerNow` uses an offset measured once per session (RTDB
-  `/.info/serverTimeOffset` gives this for free — another reason RTDB is already in the
-  stack).
+  where `estimatedServerNow` uses an offset measured once per session by comparing the
+  local clock against the server timestamp echoed back on the client's own last write.
 - `sweepTurnTimeouts` runs every 60 s and is the **only** authority on timeouts. Client
   countdowns are cosmetic. A client whose clock is wrong cannot force a timeout.
 - Auto-play on timeout picks a **random legal move**, not the best move — timing out
@@ -211,24 +210,38 @@ Implementation:
 
 ### 6.1 Detection
 
-Presence (RTDB `onDisconnect`) marks the user offline within ~30 s (RTDB's own detection
-window). The game document's `seats[i].connected` is updated by the presence mirror
-function when the user's `gameId` matches.
+Presence ages a silent client out to offline once its heartbeat goes stale (see 07 §3.2),
+and the client updates `seats[i].connected` on the game document directly while it is
+alive.
 
 ### 6.2 Grace policy
 
 ```
-disconnect detected
-   → seats[i].connected = false, opponents see "Mohamed disconnected — 60 s"
-   → the disconnected player's turn timer keeps running
-   → reconnect within 60 s: connected = true, play continues, no penalty
-   → no reconnect, and it's their turn: normal turn-timeout rules apply
-   → no reconnect for 5 minutes in a 2-player game: forfeit
-   → all players disconnected for 10 minutes: game → aborted, no rating change
+player leaves via the UI
+   → resign, immediately: the opponent wins and the game closes
+player force-quits, loses signal, or backgrounds forever
+   → seats[i].connected = false (best effort — a dead client cannot write it)
+   → their turn timer keeps running; reconnecting inside it costs nothing
+   → turnStartedAt + turnDurationSec + 20 s elapses with no move
+   → the *remaining* client forfeits them and takes the win
+host of a bot-filled game disappears
+   → its bots stop moving, so the same deadline applies to the bot's seat
 ```
 
-Disconnecting is **not** an instant loss. Mobile networks drop constantly and punishing
-that produces angry reviews. Only repeated timeouts cost the game.
+Disconnecting is **not** an instant loss — mobile networks drop constantly, and the
+whole turn timer plus a grace period has to elapse first. Leaving deliberately is,
+because at that point it is a choice.
+
+The claim is made by the surviving client, not a server, because there is no server
+(see 05 §4). That is safe because the deadline is computed from `turnStartedAt`, a
+server timestamp, and the `isAbandonClaim` rule re-checks it against `request.time`
+before accepting: a client cannot bring the forfeit forward by lying about its clock,
+and can only ever forfeit the seat that is genuinely on move.
+
+This is also why `isJoin` and `isBotFill` must stamp `turnStartedAt == request.time`.
+Without that a joining client could backdate the first turn and instantly claim a win
+against a player who never had a chance to move — the rule that makes abandonment
+claims possible is what made that stamp load-bearing.
 
 ### 6.3 Resume
 

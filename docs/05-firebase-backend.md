@@ -6,8 +6,7 @@
 |---|---|---|
 | **Auth** | Anonymous → linked Google / Apple / email | Anonymous lets a player start instantly; linking preserves their stats |
 | **Firestore** | Profiles, games, moves, friends, chat, matchmaking, leaderboards | Rich queries, per-document listeners, good offline cache |
-| **Realtime Database** | **Presence only** | Firestore has no `onDisconnect()`. RTDB does. This is the standard Firebase presence pattern and there is no good alternative. |
-| **Cloud Functions** | Matchmaking, ranked move validation, rating, turn timeouts, presence mirroring, moderation, notifications | Trusted execution |
+| **Cloud Functions** | Ranked move validation, rating, turn timeouts, moderation, notifications | Trusted execution. Optional: everything a casual player touches works without them (see §4) |
 | **FCM** | "Your turn", invites, friend requests, chat | Async/correspondence play depends on it |
 | **App Check** | Abuse prevention on Firestore + Functions | Blocks scripted clients cheaply |
 | **Analytics / Crashlytics** | Funnels, crash triage | |
@@ -42,7 +41,7 @@
     "vsAi": { "easy": {...}, "medium": {...}, "hard": {...}, "veryHard": {...}, "master": {...} }
   },
 
-  "presence": { "state": "online", "gameId": null, "updatedAt": <ts> },  // mirrored from RTDB
+  "presence": { "state": "online", "gameId": null, "updatedAt": <ts> },  // client heartbeat, §3
 
   "settings": {
     "sound": true, "music": true, "haptics": true,
@@ -203,52 +202,58 @@ Written by a scheduled function, never by clients.
 
 ---
 
-## 3. Realtime Database — presence
+## 3. Presence
 
-RTDB holds **only** presence. Nothing else.
+Presence lives in Firestore, on the user document, written by the player's own client.
 
 ```jsonc
-// /status/{uid}
+// users/{uid}.presence
 {
-  "state": "in_game",                  // online | in_game | away | offline
+  "state": "in_game",     // online | in_game | away | offline
   "gameId": "g_...",
-  "lastChanged": 1730000000000,
-  "sessions": { "<installId>": true }  // multi-device
+  "updatedAt": <serverTimestamp>
 }
 ```
 
-Client setup (once per session, after sign-in):
+The obvious alternative is the Realtime Database, because Firestore has no
+`onDisconnect()` and RTDB does. It was not worth it here. RTDB is a second database to
+provision and secure, and the friends list reads presence off the user document anyway
+— so RTDB only pays for itself once a Cloud Function is mirroring one into the other,
+which means a billing-enabled project for a coloured dot.
 
-```dart
-final ref = FirebaseDatabase.instance.ref('status/$uid');
-FirebaseDatabase.instance.ref('.info/connected').onValue.listen((e) async {
-  if (e.snapshot.value != true) return;
-  await ref.onDisconnect().set({
-    'state': 'offline', 'gameId': null,
-    'lastChanged': ServerValue.timestamp,
-  });
-  await ref.set({
-    'state': 'online', 'gameId': null,
-    'lastChanged': ServerValue.timestamp,
-  });
-});
-```
+Instead the client heartbeats every 45 s while it is alive, and **readers** treat a
+heartbeat older than 3 minutes as offline (`Presence.isFresh`). A client that is killed
+or loses the network stops heartbeating and ages out on its own, with nothing deployed
+to notice. The cost is that "offline" can lag by up to the stale window; for a friends
+list that is an acceptable trade for removing an entire database from the stack.
 
-`onDisconnect` is registered **before** setting online — otherwise a crash in the gap
-leaves a permanently "online" ghost.
-
-An RTDB-triggered function mirrors `/status/{uid}` into `users/{uid}.presence`, so the
-app can render a friend list with presence badges using one Firestore query instead of
-N RTDB listeners. Mirroring is debounced (see §4.1).
+`presence` is the one client-owned field on the user document. The rules allow it in the
+update whitelist alongside `displayName` and `settings`: the worst a client can do by
+lying is misreport its own dot, and readers discard the claim once it goes stale.
 
 ---
 
 ## 4. Cloud Functions
 
+**None of these are currently deployed, and casual play does not need them.** Sign-in,
+profiles, private rooms, quick match, moves, resign, rematch, presence, friends and chat
+are all client writes gated by the rules in §5. Functions require a billing-enabled
+project, so everything a first-time player touches was made to work without them.
+
+Two consequences are deliberate, not oversights:
+
+* **Quick match is client-side.** `runMatchmaker` is scheduled, so at best it paired
+  players a minute after they queued. `GameRepository.quickMatch` instead claims a seat
+  in the oldest open public lobby in a single transaction, and opens one to wait in if
+  there is none. It is instant and needs nothing deployed.
+* **Bots in an online game are driven by the host's client.** Nothing server-side moves
+  them, so `OnlineGameController` plays a bot seat's turn when it is the host, and the
+  `isBotMove` rule permits exactly that — host only, bot seat only, still structurally
+  legal.
+
 | Function | Trigger | Purpose |
 |---|---|---|
-| `mirrorPresence` | RTDB `onValueWritten /status/{uid}` | Copy state into `users/{uid}.presence`; debounce 5 s |
-| `runMatchmaker` | Firestore `onCreate matchmaking/{id}` + scheduled every 20 s | Pair/group tickets, create the game, flip tickets to `matched` |
+| `runMatchmaker` | Scheduled | Pair/group tickets, create the game, flip tickets to `matched`. **Not the live path** — quick match is client-side (see below) |
 | `submitMove` | HTTPS callable | **Ranked** move path — authoritative validation |
 | `onMoveWritten` | Firestore `onCreate games/{gid}/moves/{ply}` | Verify the casual-path move against the TS engine mirror; roll back and flag on mismatch |
 | `onGameFinished` | Firestore `onUpdate games/{gid}` where `status → finished` | Ratings, stats, history docs, achievements, leaderboard deltas, FCM |
@@ -409,22 +414,17 @@ transitions to come from a function. A client that lies gets its move rolled bac
 the account flagged. For a casual friendly game that is the right cost/benefit; ranked
 mode uses the callable and is airtight.
 
-### 5.2 RTDB rules
+### 5.2 A rules trap worth remembering
 
-```jsonc
-{
-  "rules": {
-    "status": {
-      "$uid": {
-        ".read":  "auth != null",
-        ".write": "auth != null && auth.uid == $uid",
-        ".validate": "newData.hasChildren(['state','lastChanged'])
-                      && newData.child('state').val().matches(/^(online|in_game|away|offline)$/)"
-      }
-    }
-  }
-}
-```
+`affectedKeys()` returns a **Set**, and Sets are not indexable in the rules language.
+`isLegalMove` used to pull the claimed slot out with `affectedKeys()[0]`, which is a type
+error rather than a syntax error: the expression failed at evaluation time, the rule
+denied, and **every online move was rejected**. The compiler only emits a warning for it.
+
+It now names the slot via `lastSlot` and indexes the map by that string, which also forces
+`lastSlot` and the board to agree. If a rule denies something that looks obviously
+allowed, suspect an evaluation error before suspecting the logic — `firebase deploy`
+prints these as `[W] Invalid type` warnings, and they are worth treating as failures.
 
 ---
 
@@ -458,7 +458,17 @@ scale. Three levers if it needs to come down:
 Three Firebase projects: `shapes-dev`, `shapes-stg`, `shapes-prod`, selected by Flutter
 build flavor. `firebase_options_*.dart` generated per flavor by FlutterFire CLI.
 
-Local development runs the **full emulator suite** (Auth, Firestore, RTDB, Functions,
-Storage) with seeded fixtures, so rules and functions are testable without touching a
-cloud project. This is the difference between a rules file that is tested and one that
-is hoped about.
+Local development runs the **emulator suite** (Auth, Firestore, Functions) with seeded
+fixtures, so rules and functions are testable without touching a cloud project. This is
+the difference between a rules file that is tested and one that is hoped about.
+
+```bash
+cd firebase/test && npm ci && npm test     # rules suite; needs a JDK for the emulator
+cd firebase/test && npm run smoke          # signs in for real, checks the deployed rules
+```
+
+`npm run smoke` exists because the emulator needs Java, and the rules bug in §5.2 is
+precisely the kind that only a real write reveals. It exercises every path the client
+takes — profile, presence, room, join, move, resign, rematch, quick match, lobby cancel,
+bot fill, friends, chat — with positive *and* negative cases, and prints the cleanup
+commands for the documents it created.

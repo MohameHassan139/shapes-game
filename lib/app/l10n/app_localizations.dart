@@ -817,6 +817,204 @@ abstract class L10n {
   /// **'Start with bots'**
   String get startWithBots;
 
+  /// No description provided for @publicMatch.
+  ///
+  /// In en, this message translates to:
+  /// **'Public match'**
+  String get publicMatch;
+
+  /// No description provided for @lookingForOpponent.
+  ///
+  /// In en, this message translates to:
+  /// **'Looking for an opponent'**
+  String get lookingForOpponent;
+
+  /// No description provided for @cancelSearch.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel search'**
+  String get cancelSearch;
+
+  /// No description provided for @leaveLobby.
+  ///
+  /// In en, this message translates to:
+  /// **'Leave lobby'**
+  String get leaveLobby;
+
+  /// No description provided for @inviteFriends.
+  ///
+  /// In en, this message translates to:
+  /// **'Invite friends'**
+  String get inviteFriends;
+
+  /// No description provided for @inviteShareText.
+  ///
+  /// In en, this message translates to:
+  /// **'Join my Shapes Game room!\nCode: {code}\n{link}'**
+  String inviteShareText(String code, String link);
+
+  /// No description provided for @inviteSent.
+  ///
+  /// In en, this message translates to:
+  /// **'Invite sent to {name}'**
+  String inviteSent(String name);
+
+  /// No description provided for @invitedYouToPlay.
+  ///
+  /// In en, this message translates to:
+  /// **'Invited you to a game'**
+  String get invitedYouToPlay;
+
+  /// No description provided for @joinGame.
+  ///
+  /// In en, this message translates to:
+  /// **'Join'**
+  String get joinGame;
+
+  /// No description provided for @noFriendsOnline.
+  ///
+  /// In en, this message translates to:
+  /// **'No friends online right now'**
+  String get noFriendsOnline;
+
+  /// No description provided for @edit.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit'**
+  String get edit;
+
+  /// No description provided for @delete.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete'**
+  String get delete;
+
+  /// No description provided for @edited.
+  ///
+  /// In en, this message translates to:
+  /// **'edited'**
+  String get edited;
+
+  /// No description provided for @editMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit message'**
+  String get editMessage;
+
+  /// No description provided for @deleteMessageConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete this message?'**
+  String get deleteMessageConfirm;
+
+  /// No description provided for @editWindowClosed.
+  ///
+  /// In en, this message translates to:
+  /// **'Messages can only be edited for 15 minutes'**
+  String get editWindowClosed;
+
+  /// No description provided for @save.
+  ///
+  /// In en, this message translates to:
+  /// **'Save'**
+  String get save;
+
+  /// No description provided for @opponentLeft.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} left the game'**
+  String opponentLeft(String name);
+
+  /// No description provided for @leaveGameForfeits.
+  ///
+  /// In en, this message translates to:
+  /// **'Leaving forfeits the game. Your opponent wins.'**
+  String get leaveGameForfeits;
+
+  /// No description provided for @roomClosed.
+  ///
+  /// In en, this message translates to:
+  /// **'This room was closed'**
+  String get roomClosed;
+
+  /// No description provided for @opponentDisconnectedWin.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} disconnected — you win'**
+  String opponentDisconnectedWin(String name);
+
+  /// No description provided for @waitingForRematch.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for the other players…'**
+  String get waitingForRematch;
+
+  /// No description provided for @playAgain.
+  ///
+  /// In en, this message translates to:
+  /// **'Play again'**
+  String get playAgain;
+
+  /// No description provided for @copy.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy'**
+  String get copy;
+
+  /// No description provided for @copied.
+  ///
+  /// In en, this message translates to:
+  /// **'Copied to clipboard'**
+  String get copied;
+
+  /// No description provided for @youAreHost.
+  ///
+  /// In en, this message translates to:
+  /// **'You\'re the host'**
+  String get youAreHost;
+
+  /// No description provided for @openSeat.
+  ///
+  /// In en, this message translates to:
+  /// **'Open seat'**
+  String get openSeat;
+
+  /// No description provided for @seatsFilled.
+  ///
+  /// In en, this message translates to:
+  /// **'{filled} of {total} seats filled'**
+  String seatsFilled(int filled, int total);
+
+  /// No description provided for @waitingLongOfferBots.
+  ///
+  /// In en, this message translates to:
+  /// **'Taking a while? Start now against bots.'**
+  String get waitingLongOfferBots;
+
+  /// No description provided for @onlineNow.
+  ///
+  /// In en, this message translates to:
+  /// **'Online now'**
+  String get onlineNow;
+
+  /// No description provided for @errorSignIn.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t sign you in — check your connection'**
+  String get errorSignIn;
+
+  /// No description provided for @errorPermission.
+  ///
+  /// In en, this message translates to:
+  /// **'The server refused that action'**
+  String get errorPermission;
+
+  /// No description provided for @startNow.
+  ///
+  /// In en, this message translates to:
+  /// **'Start now'**
+  String get startNow;
+
   /// No description provided for @reconnecting.
   ///
   /// In en, this message translates to:

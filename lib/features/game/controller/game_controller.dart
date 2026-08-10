@@ -52,6 +52,7 @@ class GameMeta {
     this.pendingMove,
     this.errorMessage,
     this.rematchVotes = const {},
+    this.rematchGameId,
     this.spectating = false,
   });
 
@@ -73,6 +74,11 @@ class GameMeta {
 
   final String? errorMessage;
   final Set<int> rematchVotes;
+
+  /// Set once a rematch has been agreed and its game exists. The screen moves
+  /// everyone across when this appears.
+  final String? rematchGameId;
+
   final bool spectating;
 
   SeatInfo seatInfo(int seat) => seats[seat];
@@ -92,6 +98,7 @@ class GameMeta {
     String? errorMessage,
     bool clearError = false,
     Set<int>? rematchVotes,
+    String? rematchGameId,
   }) =>
       GameMeta(
         seats: seats ?? this.seats,
@@ -103,6 +110,7 @@ class GameMeta {
         pendingMove: clearPending ? null : (pendingMove ?? this.pendingMove),
         errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
         rematchVotes: rematchVotes ?? this.rematchVotes,
+        rematchGameId: rematchGameId ?? this.rematchGameId,
         spectating: spectating,
       );
 }

@@ -387,6 +387,116 @@ class L10nEn extends L10n {
   String get startWithBots => 'Start with bots';
 
   @override
+  String get publicMatch => 'Public match';
+
+  @override
+  String get lookingForOpponent => 'Looking for an opponent';
+
+  @override
+  String get cancelSearch => 'Cancel search';
+
+  @override
+  String get leaveLobby => 'Leave lobby';
+
+  @override
+  String get inviteFriends => 'Invite friends';
+
+  @override
+  String inviteShareText(String code, String link) {
+    return 'Join my Shapes Game room!\nCode: $code\n$link';
+  }
+
+  @override
+  String inviteSent(String name) {
+    return 'Invite sent to $name';
+  }
+
+  @override
+  String get invitedYouToPlay => 'Invited you to a game';
+
+  @override
+  String get joinGame => 'Join';
+
+  @override
+  String get noFriendsOnline => 'No friends online right now';
+
+  @override
+  String get edit => 'Edit';
+
+  @override
+  String get delete => 'Delete';
+
+  @override
+  String get edited => 'edited';
+
+  @override
+  String get editMessage => 'Edit message';
+
+  @override
+  String get deleteMessageConfirm => 'Delete this message?';
+
+  @override
+  String get editWindowClosed => 'Messages can only be edited for 15 minutes';
+
+  @override
+  String get save => 'Save';
+
+  @override
+  String opponentLeft(String name) {
+    return '$name left the game';
+  }
+
+  @override
+  String get leaveGameForfeits =>
+      'Leaving forfeits the game. Your opponent wins.';
+
+  @override
+  String get roomClosed => 'This room was closed';
+
+  @override
+  String opponentDisconnectedWin(String name) {
+    return '$name disconnected — you win';
+  }
+
+  @override
+  String get waitingForRematch => 'Waiting for the other players…';
+
+  @override
+  String get playAgain => 'Play again';
+
+  @override
+  String get copy => 'Copy';
+
+  @override
+  String get copied => 'Copied to clipboard';
+
+  @override
+  String get youAreHost => 'You\'re the host';
+
+  @override
+  String get openSeat => 'Open seat';
+
+  @override
+  String seatsFilled(int filled, int total) {
+    return '$filled of $total seats filled';
+  }
+
+  @override
+  String get waitingLongOfferBots => 'Taking a while? Start now against bots.';
+
+  @override
+  String get onlineNow => 'Online now';
+
+  @override
+  String get errorSignIn => 'Couldn\'t sign you in — check your connection';
+
+  @override
+  String get errorPermission => 'The server refused that action';
+
+  @override
+  String get startNow => 'Start now';
+
+  @override
   String get reconnecting => 'Reconnecting…';
 
   @override

@@ -309,6 +309,81 @@ class SocialRepository {
     await batch.commit();
   }
 
+  /// How long after sending a message it can still be corrected. Mirrors the
+  /// window in the security rules; the client check exists only so the option
+  /// is hidden rather than offered and then rejected.
+  static const editWindow = Duration(minutes: 15);
+
+  static bool canEdit(ChatMessage m, String? myUid) =>
+      m.from == myUid &&
+      m.type == ChatMessageType.text &&
+      m.at != null &&
+      DateTime.now().difference(m.at!) < editWindow;
+
+  Future<void> editMessage(
+    String otherUid,
+    String messageId,
+    String body,
+  ) async {
+    final uid = _uid;
+    if (uid == null) return;
+    final trimmed = body.trim();
+    if (trimmed.isEmpty || trimmed.length > 300) return;
+    await _db
+        .collection('chats')
+        .doc(chatIdFor(uid, otherUid))
+        .collection('messages')
+        .doc(messageId)
+        .update({
+      'body': trimmed,
+      'editedAt': FieldValue.serverTimestamp(),
+    });
+  }
+
+  Future<void> deleteMessage(String otherUid, String messageId) async {
+    final uid = _uid;
+    if (uid == null) return;
+    await _db
+        .collection('chats')
+        .doc(chatIdFor(uid, otherUid))
+        .collection('messages')
+        .doc(messageId)
+        .delete();
+  }
+
+  /// Invites [toUid] to a room, as a message in the thread you already share.
+  ///
+  /// An invite is a chat message rather than its own collection so it inherits
+  /// the thread's membership checks, arrives on a screen the player already
+  /// watches, and survives being read late — which a transient notification
+  /// would not.
+  Future<void> sendInvite(String toUid, String code) async {
+    final uid = _uid;
+    if (uid == null) throw SocialException('not-signed-in');
+
+    final chatRef = _db.collection('chats').doc(chatIdFor(uid, toUid));
+    final batch = _db.batch()
+      ..set(chatRef, {
+        'members': [uid, toUid]..sort(),
+        'lastMessage': {
+          'from': uid,
+          'preview': code,
+          'type': ChatMessageType.invite.name,
+          'at': FieldValue.serverTimestamp(),
+        },
+        'updatedAt': FieldValue.serverTimestamp(),
+        'unread': {toUid: FieldValue.increment(1)},
+      }, SetOptions(merge: true))
+      ..set(chatRef.collection('messages').doc(), {
+        'from': uid,
+        'type': ChatMessageType.invite.name,
+        'body': code,
+        'at': FieldValue.serverTimestamp(),
+        'flagged': false,
+      });
+    await batch.commit();
+  }
+
   Future<void> markRead(String otherUid) async {
     final uid = _uid;
     if (uid == null) return;
@@ -339,6 +414,7 @@ class ChatThreadSummary {
     required this.otherUid,
     required this.preview,
     required this.unread,
+    this.lastType = ChatMessageType.text,
     this.updatedAt,
   });
 
@@ -346,6 +422,11 @@ class ChatThreadSummary {
   final String otherUid;
   final String preview;
   final int unread;
+
+  /// So the row can say "invited you to a game" instead of showing a bare
+  /// six-character code that means nothing out of context.
+  final ChatMessageType lastType;
+
   final DateTime? updatedAt;
 
   factory ChatThreadSummary.fromMap(
@@ -354,11 +435,16 @@ class ChatThreadSummary {
     Map<String, Object?> m,
   ) {
     final members = ((m['members'] as List?) ?? const []).cast<String>();
+    final last = (m['lastMessage'] as Map?) ?? const {};
     return ChatThreadSummary(
       chatId: id,
       otherUid: members.firstWhere((u) => u != myUid, orElse: () => ''),
-      preview: ((m['lastMessage'] as Map?)?['preview'] as String?) ?? '',
+      preview: (last['preview'] as String?) ?? '',
       unread: (((m['unread'] as Map?)?[myUid]) as num?)?.toInt() ?? 0,
+      lastType: ChatMessageType.values.firstWhere(
+        (t) => t.name == last['type'],
+        orElse: () => ChatMessageType.text,
+      ),
       updatedAt: (m['updatedAt'] as Timestamp?)?.toDate(),
     );
   }

@@ -19,6 +19,7 @@ class ResultSheet extends ConsumerStatefulWidget {
     required this.supportsRematch,
     required this.onRematch,
     required this.onHome,
+    this.rematchNeedsAgreement = false,
   });
 
   final GameState state;
@@ -26,6 +27,10 @@ class ResultSheet extends ConsumerStatefulWidget {
   final bool supportsRematch;
   final VoidCallback onRematch;
   final VoidCallback onHome;
+
+  /// Online, "play again" only casts a vote — the game restarts when everyone
+  /// has agreed, so the sheet has to stay up and say what it is waiting for.
+  final bool rematchNeedsAgreement;
 
   @override
   ConsumerState<ResultSheet> createState() => _ResultSheetState();
@@ -42,6 +47,17 @@ class _ResultSheetState extends ConsumerState<ResultSheet>
   void dispose() {
     _entry.dispose();
     super.dispose();
+  }
+
+  /// Set once this player has voted. Local to the sheet: the screen navigates
+  /// away as soon as the rematch exists, so nothing needs to unset it.
+  bool _voted = false;
+
+  bool get _waitingForOthers => widget.rematchNeedsAgreement && _voted;
+
+  void _rematch() {
+    if (widget.rematchNeedsAgreement) setState(() => _voted = true);
+    widget.onRematch();
   }
 
   bool get _localWon {
@@ -181,15 +197,37 @@ class _ResultSheetState extends ConsumerState<ResultSheet>
                 ),
 
               const SizedBox(height: 22),
+              if (_waitingForOthers) ...[
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                    const SizedBox(width: 10),
+                    Text(
+                      t.waitingForRematch,
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+              ],
               Row(
                 children: [
                   if (widget.supportsRematch) ...[
                     Expanded(
                       child: JuicyButton(
-                        label: t.rematch,
+                        label: _waitingForOthers ? t.waitingForRematch : t.playAgain,
                         icon: Icons.replay_rounded,
                         color: accent,
-                        onPressed: widget.onRematch,
+                        enabled: !_waitingForOthers,
+                        onPressed: _waitingForOthers ? null : _rematch,
                       ),
                     ),
                     const SizedBox(width: 12),

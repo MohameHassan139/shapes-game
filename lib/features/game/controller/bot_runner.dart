@@ -11,10 +11,14 @@ import 'package:shapes_engine/shapes_engine.dart';
 /// transfer cost is negligible and there is no chance of an unsendable object
 /// sneaking in later.
 class BotRunner {
-  BotRunner({this.minThinkTime = const Duration(milliseconds: 450)});
+  BotRunner({this.minThinkTime = const Duration(milliseconds: 120)});
 
-  /// A floor on how long a bot appears to think. Without it, easy bots feel
-  /// robotic and hard bots feel like they cheated.
+  /// A floor on how long a bot appears to think, so a reply does not land
+  /// before the player's finger has left the screen.
+  ///
+  /// Kept short deliberately. Easy and medium search in 2–15 ms, so a longer
+  /// floor is not the bot thinking — it is the app sitting still, and it is
+  /// what made every tier feel sluggish regardless of difficulty.
   final Duration minThinkTime;
 
   /// Web has no isolates. The search is time-budgeted, so running it inline

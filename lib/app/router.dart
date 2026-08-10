@@ -14,6 +14,42 @@ import '../features/setup/setup_screen.dart';
 import '../features/settings/settings_screen.dart';
 import '../features/tutorial/tutorial_screen.dart';
 
+/// Invite links, in one place so sharing and parsing cannot drift.
+///
+/// Two forms have to work:
+///  * `shapesgame://j/K7M2Q9` — opens the app with nothing deployed anywhere,
+///    which is why shared invites lead with it.
+///  * `https://shapesgame.app/j/K7M2Q9` — pretty and tappable in any chat app,
+///    but it only opens the app directly once the domain serves
+///    `assetlinks.json` / `apple-app-site-association`.
+abstract final class InviteLink {
+  static const scheme = 'shapesgame';
+  static const host = 'shapesgame.app';
+
+  static String app(String code) => '$scheme://j/$code';
+  static String web(String code) => 'https://$host/j/$code';
+
+  /// The room code in [uri], or null if it is not an invite.
+  ///
+  /// The two forms parse differently and that is the whole trap: a custom
+  /// scheme puts `j` in the *host* and the code in the path, while the https
+  /// form puts both in the path. Matching on path alone silently drops every
+  /// `shapesgame://` link.
+  static String? codeOf(Uri uri) {
+    final segments = uri.pathSegments.where((s) => s.isNotEmpty).toList();
+    if (uri.host == 'j' && segments.isNotEmpty) return _clean(segments.first);
+    if (segments.length >= 2 && segments.first == 'j') {
+      return _clean(segments[1]);
+    }
+    return null;
+  }
+
+  static String? _clean(String raw) {
+    final code = raw.trim().toUpperCase();
+    return code.isEmpty ? null : code;
+  }
+}
+
 abstract final class Routes {
   static const home = '/';
   static const setup = '/setup';
@@ -31,6 +67,13 @@ abstract final class Routes {
 
 GoRouter buildRouter() => GoRouter(
       initialLocation: Routes.home,
+      // Deep links arrive here before route matching, which is the only place
+      // that can see the URI's host. go_router matches on path alone, so
+      // `shapesgame://j/CODE` would otherwise look like a request for `/CODE`.
+      redirect: (_, state) {
+        final code = InviteLink.codeOf(state.uri);
+        return code == null ? null : '${Routes.room}/$code';
+      },
       routes: [
         GoRoute(
           path: Routes.home,
@@ -55,11 +98,12 @@ GoRouter buildRouter() => GoRouter(
           builder: (_, state) =>
               RoomScreen(code: state.pathParameters['code']!),
         ),
-        // Deep link target for invite links: shapesgame.app/j/K7M2Q9
+        // Kept so an in-app `context.go('/j/CODE')` still resolves; external
+        // links are handled by the top-level redirect above.
         GoRoute(
           path: '${Routes.join}/:code',
           redirect: (_, state) =>
-              '${Routes.room}/${state.pathParameters['code']}',
+              '${Routes.room}/${state.pathParameters['code']!.toUpperCase()}',
         ),
         GoRoute(
           path: Routes.friends,

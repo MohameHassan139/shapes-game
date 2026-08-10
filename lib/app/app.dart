@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../core/settings.dart';
+import '../data/presence_repository.dart';
 import '../services/audio_service.dart';
 import 'l10n/app_localizations.dart';
 import 'router.dart';
@@ -18,6 +19,8 @@ class ShapesApp extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     // Watch audioServiceProvider to keep AudioService active throughout app lifecycle
     ref.watch(audioServiceProvider);
+    // Publishes online/away/in-game for the friends list. No-op when offline.
+    ref.watch(presenceBootstrapProvider);
 
     final settings = ref.watch(settingsProvider);
     final router = ref.watch(routerProvider);

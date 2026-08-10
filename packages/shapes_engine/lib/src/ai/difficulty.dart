@@ -35,10 +35,15 @@ class DifficultyProfile {
 
   /// Wall-clock ceiling on thinking time.
   ///
-  /// A ceiling, not the strength dial. This game is small enough that every
-  /// tier finishes its search well inside its budget, so extra milliseconds
-  /// bought nothing and the whole ladder collapsed into one strength.
-  /// [maxDepth] and [maxSimulations] are what actually separate the tiers.
+  /// A ceiling, not the strength dial: [maxDepth] and [maxSimulations] are
+  /// what separate the tiers, and at 2 players every tier finishes well inside
+  /// its budget, so raising it buys nothing.
+  ///
+  /// It does bind at 3 and 4 players, where the branching factor is far higher
+  /// — master used to spend 1.3 s per move there, which reads as the app
+  /// having hung rather than as an opponent thinking. These ceilings are set
+  /// to keep the worst case comfortably under a second; see the ladder bench
+  /// for what that costs in strength (very little, and only at 4 players).
   final Duration budget;
 
   final bool takesWins;
@@ -69,7 +74,7 @@ class DifficultyProfile {
   static const _profiles = <Difficulty, DifficultyProfile>{
     Difficulty.easy: DifficultyProfile(
       difficulty: Difficulty.easy,
-      budget: Duration(milliseconds: 150),
+      budget: Duration(milliseconds: 100),
       takesWins: true,
       takeWinChance: 0.35,
       // Deliberately does not block. This is the single biggest lever for
@@ -85,7 +90,7 @@ class DifficultyProfile {
     ),
     Difficulty.medium: DifficultyProfile(
       difficulty: Difficulty.medium,
-      budget: Duration(milliseconds: 350),
+      budget: Duration(milliseconds: 200),
       takesWins: true,
       blocksWins: true,
       blunderRate: 0.30,
@@ -98,7 +103,7 @@ class DifficultyProfile {
     ),
     Difficulty.hard: DifficultyProfile(
       difficulty: Difficulty.hard,
-      budget: Duration(milliseconds: 800),
+      budget: Duration(milliseconds: 300),
       takesWins: true,
       blocksWins: true,
       blunderRate: 0.10,
@@ -111,7 +116,7 @@ class DifficultyProfile {
     ),
     Difficulty.veryHard: DifficultyProfile(
       difficulty: Difficulty.veryHard,
-      budget: Duration(milliseconds: 1500),
+      budget: Duration(milliseconds: 450),
       takesWins: true,
       blocksWins: true,
       blunderRate: 0.02,
@@ -124,7 +129,7 @@ class DifficultyProfile {
     ),
     Difficulty.master: DifficultyProfile(
       difficulty: Difficulty.master,
-      budget: Duration(milliseconds: 2500),
+      budget: Duration(milliseconds: 700),
       takesWins: true,
       blocksWins: true,
       blunderRate: 0.0,

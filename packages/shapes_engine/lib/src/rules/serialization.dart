@@ -86,10 +86,14 @@ abstract final class GameCodec {
   ///
   /// Flat and string-keyed on purpose: it lets the security rules use
   /// `diff().affectedKeys()` to prove a write added exactly one slot.
+  ///
+  /// `remaining` is deliberately absent: it is a pure function of the board,
+  /// and Firestore rejects arrays of arrays outright ("Nested arrays are not
+  /// allowed"), which is what a `List<List<int>>` would be. [fromFirestore]
+  /// derives it, as does the TypeScript engine mirror.
   static Map<String, Object?> toFirestore(GameState s) => {
         'config': s.config.toMap(),
         'board': boardMap(s),
-        'remaining': s.remaining.map((r) => List<int>.of(r)).toList(),
         'turn': s.turn,
         'moveCount': s.moveCount,
         'result': s.result?.toMap(),
@@ -134,22 +138,17 @@ abstract final class GameCodec {
       occupancy[seat] |= 1 << slot;
     }
 
-    final remRaw = m['remaining'] as List?;
+    // Always derived from the board, never read from the document. Pieces are
+    // only ever placed, so the count left of each size is exactly what the
+    // board does not already hold — and deriving it means one less field that
+    // a client could disagree with the server about.
     final remaining = List<List<int>>.generate(
       config.playerCount,
-      (seat) {
-        if (remRaw != null && seat < remRaw.length) {
-          final row = (remRaw[seat] as List).map((e) => (e as num).toInt());
-          return List<int>.of(row, growable: false);
-        }
-        // Derive from the board when the document omits it.
-        return List<int>.generate(
-          kSizeCount,
-          (size) =>
-              kPiecesPerSize - popcount(occupancy[seat] & kSizeMask[size]),
-          growable: false,
-        );
-      },
+      (seat) => List<int>.generate(
+        kSizeCount,
+        (size) => kPiecesPerSize - popcount(occupancy[seat] & kSizeMask[size]),
+        growable: false,
+      ),
       growable: false,
     );
 

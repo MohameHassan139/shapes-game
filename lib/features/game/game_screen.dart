@@ -32,6 +32,9 @@ class _GameScreenState extends ConsumerState<GameScreen> {
   late final GameController _controller;
   late final ShapesFlameGame _game;
   bool _resultShown = false;
+  bool _followingRematch = false;
+
+  bool get _isOnline => widget.launch.mode == LaunchMode.online;
 
   @override
   void initState() {
@@ -68,6 +71,7 @@ class _GameScreenState extends ConsumerState<GameScreen> {
 
   void _onStateChanged() {
     if (!mounted) return;
+    _maybeFollowRematch();
     if (_controller.state.isOver && !_resultShown) {
       _resultShown = true;
       _recordOutcome();
@@ -81,6 +85,37 @@ class _GameScreenState extends ConsumerState<GameScreen> {
     }
     if (!_controller.state.isOver) _resultShown = false;
     setState(() {});
+  }
+
+  /// Moves this device onto the rematch the host created.
+  ///
+  /// Routes via the lobby rather than straight to a new board: the rematch
+  /// rotates the seat order, so which seat this player holds is a property of
+  /// the new game document, and the lobby already resolves that from the
+  /// snapshot. Building a `GameLaunch` from the old seats here would sit
+  /// everyone in the wrong chair.
+  ///
+  /// Replaces the route so an evening of rematches does not pile up a back
+  /// stack of finished games.
+  void _maybeFollowRematch() {
+    final next = _controller.meta.rematchGameId;
+    if (next == null || _followingRematch) return;
+    _followingRematch = true;
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      // The result sheet is a modal route of its own and would otherwise be
+      // stranded over the new board. Ask the navigator what is actually on
+      // top rather than tracking it ourselves: a flag is set before the sheet
+      // has been pushed, so in that window a blind pop would tear down the
+      // game route itself and then push onto a dead context — which surfaces
+      // as an exception during unmount rather than anywhere near here.
+      final route = ModalRoute.of(context);
+      if (route != null && !route.isCurrent) {
+        Navigator.of(context).pop();
+      }
+      if (mounted) context.pushReplacement('${Routes.room}/$next');
+    });
   }
 
   /// Unlocks the next difficulty tier when the player beats the current one.
@@ -99,7 +134,7 @@ class _GameScreenState extends ConsumerState<GameScreen> {
   }
 
   Future<void> _showResult() async {
-    if (!mounted || !_controller.state.isOver) return;
+    if (!mounted || !_controller.state.isOver || _followingRematch) return;
     await showModalBottomSheet<void>(
       context: context,
       isDismissible: false,
@@ -112,7 +147,15 @@ class _GameScreenState extends ConsumerState<GameScreen> {
         state: _controller.state,
         meta: _controller.meta,
         supportsRematch: _controller.supportsRematch,
+        // Online, "play again" is a vote, not a restart: the sheet stays up
+        // showing that we are waiting on the other players, and the screen
+        // navigates once the host has actually created the new game.
+        rematchNeedsAgreement: _isOnline,
         onRematch: () {
+          if (_isOnline) {
+            _controller.requestRematch();
+            return;
+          }
           Navigator.of(context).pop();
           _resultShown = false;
           _controller.requestRematch();
@@ -153,7 +196,9 @@ class _GameScreenState extends ConsumerState<GameScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(t.quitGame),
-        content: Text(t.quitConfirm),
+        // Online there is a real person on the other end, and walking away
+        // ends their game too — say so before it happens, not after.
+        content: Text(_isOnline ? t.leaveGameForfeits : t.quitConfirm),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(false),
@@ -161,12 +206,19 @@ class _GameScreenState extends ConsumerState<GameScreen> {
           ),
           FilledButton(
             onPressed: () => Navigator.of(ctx).pop(true),
-            child: Text(t.quitGame),
+            child: Text(_isOnline ? t.resign : t.quitGame),
           ),
         ],
       ),
     );
-    return leave ?? false;
+    if (leave != true) return false;
+
+    // Forfeit rather than vanish. Abandoning the document would leave the
+    // opponent watching a board that can never move again.
+    if (_isOnline && !_controller.state.isOver) {
+      await _controller.resign();
+    }
+    return true;
   }
 
   @override

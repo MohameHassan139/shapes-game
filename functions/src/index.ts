@@ -2,7 +2,8 @@ import { initializeApp } from "firebase-admin/app";
 
 initializeApp();
 
-export { mirrorPresence } from "./social/presenceMirror";
+// Presence is written straight to users/{uid}.presence by the client now, so
+// there is no Realtime Database to mirror from. See PresenceRepository.
 export { onMoveWritten } from "./game/onMoveWritten";
 export { submitMove } from "./game/submitMove";
 export { onGameFinished } from "./game/onGameFinished";

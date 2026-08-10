@@ -122,9 +122,10 @@ firebase deploy --only firestore:rules,firestore:indexes,database --project taja
 cd functions && npm ci && npm run build && firebase deploy --only functions --project tajarib-6ae2a
 ```
 
-Cloud Functions require the Blaze plan. Until they are deployed, everything except
-quick-match, server-side move verification, turn-timeout sweeping and ratings works —
-private rooms, presence, friends and chat are all pure client + security rules.
+Cloud Functions require the Blaze plan and are not deployed. Everything a casual player
+touches works without them: sign-in, private rooms, quick match, moves, resign, rematch,
+presence, friends and chat are pure client writes gated by security rules. What is left
+for the server is ranked move verification, turn-timeout sweeping and ratings.
 
 ---
 
@@ -138,7 +139,7 @@ private rooms, presence, friends and chat are all pure client + security rules.
 | 02 | [Rules specification](docs/02-rules-spec.md) | State model, the 49 win masks, legality, turn order, draw/stalemate, variants |
 | 03 | [Architecture](docs/03-architecture.md) | Layers, packages, folder structure, the `GameController` seam, Flame scene graph |
 | 04 | [Engine & AI](docs/04-engine-and-ai.md) | Bitboards, evaluation, MCTS + alpha-beta, the five difficulty tiers, isolates |
-| 05 | [Firebase backend](docs/05-firebase-backend.md) | Firestore/RTDB schema, security rules, Cloud Functions, cost model |
+| 05 | [Firebase backend](docs/05-firebase-backend.md) | Firestore schema, security rules, Cloud Functions, cost model |
 | 06 | [Online multiplayer](docs/06-online-multiplayer.md) | Matchmaking, turn sync, authority model, reconnect, turn timers, anti-cheat |
 | 07 | [Social, presence & chat](docs/07-social-presence-chat.md) | Friends, presence pipeline, DM/in-game chat, moderation & child-safety |
 | 08 | [UI/UX spec](docs/08-ui-ux-spec.md) | Screens, navigation, board interaction, seat placement, a11y, l10n |

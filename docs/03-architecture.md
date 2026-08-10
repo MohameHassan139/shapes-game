@@ -60,7 +60,7 @@ shapes_game/
 │   │   │   └── rules.ts
 │   │   ├── game/         submitMove.ts, onGameFinished.ts, turnSweeper.ts
 │   │   ├── match/        matchmaker.ts, createRoom.ts
-│   │   ├── social/       presenceMirror.ts, friends.ts, chatModeration.ts
+│   │   ├── social/       friends.ts, chatModeration.ts
 │   │   └── rating/       glicko2.ts
 │   └── test/
 │
@@ -97,7 +97,7 @@ shapes_game/
 │   │   ├── dto/
 │   │   ├── mappers/
 │   │   └── firebase/       firebase_auth_repo.dart, firestore_game_repo.dart,
-│   │                       rtdb_presence_repo.dart, firestore_chat_repo.dart, …
+│   │                       firestore_presence_repo.dart, firestore_chat_repo.dart, …
 │   │
 │   └── features/
 │       ├── onboarding/     splash, sign-in, name & avatar picker
@@ -293,7 +293,7 @@ dependencies:
   firebase_core: ^3.0.0
   firebase_auth: ^5.0.0
   cloud_firestore: ^5.0.0
-  firebase_database: ^11.0.0        # presence only — onDisconnect()
+ presence only — onDisconnect()# presence only — onDisconnect()
   cloud_functions: ^5.0.0
   firebase_messaging: ^15.0.0
   firebase_analytics: ^11.0.0

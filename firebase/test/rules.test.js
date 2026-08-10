@@ -10,11 +10,18 @@
 const fs = require('fs');
 const path = require('path');
 const assert = require('assert');
+const firebase = require('firebase/compat/app');
+require('firebase/compat/firestore');
 const {
   initializeTestEnvironment,
   assertFails,
   assertSucceeds,
 } = require('@firebase/rules-unit-testing');
+
+/// `turnStartedAt` and `at` must equal `request.time`, so a client-side
+/// `new Date()` can never satisfy them — the rule compares against the server
+/// clock precisely so a client cannot invent a turn deadline.
+const serverTime = () => firebase.firestore.FieldValue.serverTimestamp();
 
 let env;
 
@@ -33,7 +40,8 @@ const baseGame = (overrides = {}) => ({
   ],
   playerUids: [ALICE, BOB],
   board: {},
-  remaining: [[3, 3, 3], [3, 3, 3]],
+  // No `remaining`: Firestore rejects arrays of arrays, and the engine derives
+  // the piece counts from the board.
   turn: 0,
   moveCount: 0,
   result: null,
@@ -141,7 +149,24 @@ describe('games — move legality', () => {
         moveCount: 1,
         turn: 1,
         lastMoveSeat: 0,
-        turnStartedAt: new Date(),
+        lastSlot: 13,
+        turnStartedAt: serverTime(),
+      })
+    );
+  });
+
+  // `lastSlot` is what names the claimed slot to the rules — the key set
+  // cannot be indexed — so the two have to be kept honest about each other.
+  it('DENIES a move whose lastSlot disagrees with the board', async () => {
+    await seedGame();
+    await assertFails(
+      as(ALICE).doc('games/g1').update({
+        'board.13': 0,
+        moveCount: 1,
+        turn: 1,
+        lastMoveSeat: 0,
+        lastSlot: 14,
+        turnStartedAt: serverTime(),
       })
     );
   });
@@ -154,7 +179,8 @@ describe('games — move legality', () => {
         moveCount: 1,
         turn: 0,
         lastMoveSeat: 1,
-        turnStartedAt: new Date(),
+        lastSlot: 13,
+        turnStartedAt: serverTime(),
       })
     );
   });
@@ -168,7 +194,8 @@ describe('games — move legality', () => {
         moveCount: 1,
         turn: 1,
         lastMoveSeat: 0,
-        turnStartedAt: new Date(),
+        lastSlot: 13,
+        turnStartedAt: serverTime(),
       })
     );
   });
@@ -181,7 +208,8 @@ describe('games — move legality', () => {
         moveCount: 2,
         turn: 1,
         lastMoveSeat: 0,
-        turnStartedAt: new Date(),
+        lastSlot: 13,
+        turnStartedAt: serverTime(),
       })
     );
   });
@@ -194,7 +222,8 @@ describe('games — move legality', () => {
         moveCount: 1,
         turn: 1,
         lastMoveSeat: 0,
-        turnStartedAt: new Date(),
+        lastSlot: 13,
+        turnStartedAt: serverTime(),
       })
     );
   });
@@ -207,7 +236,8 @@ describe('games — move legality', () => {
         moveCount: 1,
         turn: 1,
         lastMoveSeat: 0,
-        turnStartedAt: new Date(),
+        lastSlot: 13,
+        turnStartedAt: serverTime(),
         seats: [{ seat: 0, uid: ALICE, name: 'Cheater' }],
       })
     );
@@ -221,6 +251,7 @@ describe('games — move legality', () => {
         moveCount: 1,
         turn: 1,
         lastMoveSeat: 0,
+        lastSlot: 13,
         turnStartedAt: new Date(Date.now() + 3600_000),
       })
     );
@@ -234,7 +265,8 @@ describe('games — move legality', () => {
         moveCount: 1,
         turn: 1,
         lastMoveSeat: 0,
-        turnStartedAt: new Date(),
+        lastSlot: 13,
+        turnStartedAt: serverTime(),
       })
     );
   });
@@ -247,7 +279,8 @@ describe('games — move legality', () => {
         moveCount: 5,
         turn: 1,
         lastMoveSeat: 0,
-        turnStartedAt: new Date(),
+        lastSlot: 13,
+        turnStartedAt: serverTime(),
       })
     );
   });
@@ -302,7 +335,7 @@ describe('chat', () => {
         from: BOB,
         type: 'text',
         body: 'hi',
-        at: new Date(),
+        at: serverTime(),
       })
     );
   });
@@ -323,24 +356,79 @@ describe('chat', () => {
         from: ALICE,
         type: 'text',
         body: 'x'.repeat(301),
-        at: new Date(),
+        at: serverTime(),
       })
     );
   });
 
-  it('messages cannot be edited or deleted', async () => {
-    await admin(async (db) => {
+  const seedMessage = (overrides = {}) =>
+    admin(async (db) => {
       await db.doc('chats/alice_bob').set({ members: [ALICE, BOB] });
       await db.doc('chats/alice_bob/messages/m1').set({
         from: ALICE,
         type: 'text',
         body: 'oops',
+        at: new Date(),
+        ...overrides,
       });
     });
-    await assertFails(
-      as(ALICE).doc('chats/alice_bob/messages/m1').update({ body: 'edited' })
+
+  it('an author may correct their own message', async () => {
+    await seedMessage();
+    await assertSucceeds(
+      as(ALICE).doc('chats/alice_bob/messages/m1').update({
+        body: 'fixed',
+        editedAt: serverTime(),
+      })
     );
-    await assertFails(as(ALICE).doc('chats/alice_bob/messages/m1').delete());
+  });
+
+  it('DENIES editing somebody else\'s message', async () => {
+    await seedMessage();
+    await assertFails(
+      as(BOB).doc('chats/alice_bob/messages/m1').update({
+        body: 'tampered',
+        editedAt: serverTime(),
+      })
+    );
+  });
+
+  it('DENIES a silent edit with no editedAt', async () => {
+    await seedMessage();
+    await assertFails(
+      as(ALICE).doc('chats/alice_bob/messages/m1').update({ body: 'sneaky' })
+    );
+  });
+
+  it('DENIES an edit that rewrites the author', async () => {
+    await seedMessage();
+    await assertFails(
+      as(ALICE).doc('chats/alice_bob/messages/m1').update({
+        body: 'x',
+        from: BOB,
+        editedAt: serverTime(),
+      })
+    );
+  });
+
+  it('DENIES an edit once the window has closed', async () => {
+    await seedMessage({ at: new Date(Date.now() - 60 * 60 * 1000) });
+    await assertFails(
+      as(ALICE).doc('chats/alice_bob/messages/m1').update({
+        body: 'too late',
+        editedAt: serverTime(),
+      })
+    );
+  });
+
+  it('an author may delete their own message', async () => {
+    await seedMessage();
+    await assertSucceeds(as(ALICE).doc('chats/alice_bob/messages/m1').delete());
+  });
+
+  it('DENIES deleting somebody else\'s message', async () => {
+    await seedMessage();
+    await assertFails(as(BOB).doc('chats/alice_bob/messages/m1').delete());
   });
 });
 

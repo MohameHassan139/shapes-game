@@ -237,9 +237,11 @@ export function toDocUpdate(s: EngineState): Record<string, unknown> {
       if ((occ >> slot) & 1) board[String(slot)] = seat;
     }
   });
+  // `remaining` is intentionally not written: Firestore rejects arrays of
+  // arrays ("Nested arrays are not allowed"), and fromDoc derives the counts
+  // from the board, so persisting them would only add a field that can drift.
   return {
     board,
-    remaining: s.remaining,
     turn: s.turn,
     moveCount: s.moveCount,
     result: s.result,

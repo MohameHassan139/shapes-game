@@ -66,5 +66,23 @@
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
+	<!-- shapesgame://j/K7M2Q9. Universal Links for shapesgame.app need an
+	     apple-app-site-association file on the domain plus the Associated
+	     Domains entitlement, so the custom scheme is what invites lead with. -->
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>CFBundleURLName</key>
+			<string>com.tajarib.shapesGame</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>shapesgame</string>
+			</array>
+		</dict>
+	</array>
+	<key>FlutterDeepLinkingEnabled</key>
+	<true/>
 </dict>
 </plist>

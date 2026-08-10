@@ -20,9 +20,38 @@
               android:name="io.flutter.embedding.android.NormalTheme"
               android:resource="@style/NormalTheme"
               />
+            <!-- Hands the incoming URI to the Flutter framework, and therefore
+                 to go_router. Without this flag Android launches the app but
+                 the route is dropped, which looks exactly like a broken link. -->
+            <meta-data
+              android:name="flutter_deeplinking_enabled"
+              android:value="true"
+              />
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+
+            <!-- shapesgame://j/K7M2Q9 — works with no server-side setup, which
+                 is why the shared invite leads with it. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="shapesgame"/>
+            </intent-filter>
+
+            <!-- https://shapesgame.app/j/K7M2Q9 — opens the app directly only
+                 once /.well-known/assetlinks.json is served from that domain
+                 with this app's signing fingerprint. Until then Android offers
+                 a chooser rather than opening silently. -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="https"
+                      android:host="shapesgame.app"
+                      android:pathPrefix="/j/"/>
             </intent-filter>
         </activity>
         <!-- Don't delete the meta-data below.

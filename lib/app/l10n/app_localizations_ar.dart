@@ -387,6 +387,115 @@ class L10nAr extends L10n {
   String get startWithBots => 'ابدأ مع روبوتات';
 
   @override
+  String get publicMatch => 'مباراة عامة';
+
+  @override
+  String get lookingForOpponent => 'جارٍ البحث عن خصم';
+
+  @override
+  String get cancelSearch => 'إلغاء البحث';
+
+  @override
+  String get leaveLobby => 'مغادرة الغرفة';
+
+  @override
+  String get inviteFriends => 'دعوة الأصدقاء';
+
+  @override
+  String inviteShareText(String code, String link) {
+    return 'انضم إلى غرفتي في Shapes Game!\nالرمز: $code\n$link';
+  }
+
+  @override
+  String inviteSent(String name) {
+    return 'تم إرسال الدعوة إلى $name';
+  }
+
+  @override
+  String get invitedYouToPlay => 'دعاك إلى مباراة';
+
+  @override
+  String get joinGame => 'انضم';
+
+  @override
+  String get noFriendsOnline => 'لا يوجد أصدقاء متصلون الآن';
+
+  @override
+  String get edit => 'تعديل';
+
+  @override
+  String get delete => 'حذف';
+
+  @override
+  String get edited => 'معدّلة';
+
+  @override
+  String get editMessage => 'تعديل الرسالة';
+
+  @override
+  String get deleteMessageConfirm => 'حذف هذه الرسالة؟';
+
+  @override
+  String get editWindowClosed => 'يمكن تعديل الرسائل خلال ١٥ دقيقة فقط';
+
+  @override
+  String get save => 'حفظ';
+
+  @override
+  String opponentLeft(String name) {
+    return '$name غادر المباراة';
+  }
+
+  @override
+  String get leaveGameForfeits => 'المغادرة تعني الانسحاب. سيفوز خصمك.';
+
+  @override
+  String get roomClosed => 'تم إغلاق هذه الغرفة';
+
+  @override
+  String opponentDisconnectedWin(String name) {
+    return '$name انقطع اتصاله — أنت الفائز';
+  }
+
+  @override
+  String get waitingForRematch => 'في انتظار بقية اللاعبين…';
+
+  @override
+  String get playAgain => 'العب مرة أخرى';
+
+  @override
+  String get copy => 'نسخ';
+
+  @override
+  String get copied => 'تم النسخ';
+
+  @override
+  String get youAreHost => 'أنت المضيف';
+
+  @override
+  String get openSeat => 'مقعد شاغر';
+
+  @override
+  String seatsFilled(int filled, int total) {
+    return '$filled من $total مقاعد ممتلئة';
+  }
+
+  @override
+  String get waitingLongOfferBots => 'الانتظار يطول؟ ابدأ الآن ضد الروبوتات.';
+
+  @override
+  String get onlineNow => 'متصل الآن';
+
+  @override
+  String get errorSignIn => 'تعذّر تسجيل الدخول — تحقق من اتصالك';
+
+  @override
+  String get errorPermission => 'رفض الخادم هذا الإجراء';
+
+  @override
+  String get startNow => 'ابدأ الآن';
+
+  @override
   String get reconnecting => 'جارٍ إعادة الاتصال…';
 
   @override

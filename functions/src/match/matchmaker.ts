@@ -140,7 +140,8 @@ async function createGame(
     seats,
     playerUids: group.map((t) => t.uid),
     board: {},
-    remaining: Array.from({ length: playerCount }, () => [3, 3, 3]),
+    // No `remaining` field: Firestore rejects arrays of arrays, and the engine
+    // derives the piece counts from the board anyway (see parseGame).
     turn: 0,
     moveCount: 0,
     turnDurationSec: 60,

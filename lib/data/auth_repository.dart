@@ -155,6 +155,18 @@ final currentUidProvider = FutureProvider<String?>((ref) async {
   }
 });
 
+/// Another player's profile, live.
+///
+/// A family provider rather than a `FutureBuilder` per row: chat and friend
+/// lists rebuild constantly, and a future rebuilt on every frame refetches the
+/// same document forever.
+final profileProvider =
+    StreamProvider.family<UserProfile?, String>((ref, uid) {
+  final repo = ref.watch(authRepositoryProvider);
+  if (repo == null || uid.isEmpty) return Stream.value(null);
+  return repo.watchProfile(uid);
+});
+
 final myProfileProvider = StreamProvider<UserProfile?>((ref) async* {
   final repo = ref.watch(authRepositoryProvider);
   final uid = await ref.watch(currentUidProvider.future);

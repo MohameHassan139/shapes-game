@@ -33,8 +33,24 @@ class Presence {
 
   static const unknown = Presence(state: PresenceState.offline);
 
-  bool get isOnline => state != PresenceState.offline;
-  bool get isInGame => state == PresenceState.inGame && gameId != null;
+  /// A client that is killed or loses the network stops heartbeating without
+  /// getting to say goodbye, so a heartbeat this old is read as offline. The
+  /// writer refreshes far more often than this; see `PresenceRepository`.
+  static const staleAfter = Duration(minutes: 3);
+
+  /// Null [updatedAt] means the server timestamp has not resolved yet — that
+  /// is a write in flight, not a dead client, so it counts as fresh.
+  bool get isFresh =>
+      updatedAt == null ||
+      DateTime.now().difference(updatedAt!).abs() < staleAfter;
+
+  bool get isOnline => state != PresenceState.offline && isFresh;
+  bool get isInGame =>
+      state == PresenceState.inGame && gameId != null && isFresh;
+
+  /// What a list row should show, after staleness is taken into account.
+  PresenceState get effectiveState =>
+      isFresh ? state : PresenceState.offline;
 
   factory Presence.fromMap(Map<String, Object?>? m) {
     if (m == null) return unknown;
@@ -208,6 +224,7 @@ class ChatMessage {
     required this.type,
     required this.body,
     this.at,
+    this.editedAt,
     this.flagged = false,
   });
 
@@ -216,7 +233,14 @@ class ChatMessage {
   final ChatMessageType type;
   final String body;
   final DateTime? at;
+
+  /// Set once the author corrects the message. Shown, never hidden — a silent
+  /// edit is the thing people actually object to.
+  final DateTime? editedAt;
+
   final bool flagged;
+
+  bool get isEdited => editedAt != null;
 
   factory ChatMessage.fromMap(String id, Map<String, Object?> m) => ChatMessage(
         id: id,
@@ -227,6 +251,7 @@ class ChatMessage {
         ),
         body: m['body'] as String? ?? '',
         at: _ts(m['at']),
+        editedAt: _ts(m['editedAt']),
         flagged: m['flagged'] as bool? ?? false,
       );
 }
@@ -243,6 +268,7 @@ class OnlineGame {
     this.turnStartedAt,
     this.turnDurationSec,
     this.rematchVotes = const {},
+    this.rematchGameId,
     this.hostUid,
   });
 
@@ -254,6 +280,12 @@ class OnlineGame {
   final DateTime? turnStartedAt;
   final int? turnDurationSec;
   final Set<String> rematchVotes;
+
+  /// The game everyone moves to once a rematch is agreed. Written by the host
+  /// onto the finished game so every client learns about it from the snapshot
+  /// it is already watching.
+  final String? rematchGameId;
+
   final String? hostUid;
 
   bool get isActive => status == 'active';
@@ -286,8 +318,19 @@ class OnlineGame {
                 .map((e) => e as String)
                 .toSet() ??
             const {},
+        rematchGameId: (m['rematch'] as Map?)?['gameId'] as String?,
         hostUid: m['hostUid'] as String?,
       );
+
+  /// Seats a rematch has to wait for. Bots have no uid and cannot vote, so
+  /// requiring them would mean a rematch never starts.
+  Set<String> get humanUids => {
+        for (final s in seats)
+          if (!s.isBot && s.uid != null) s.uid!,
+      };
+
+  bool get rematchAgreed =>
+      humanUids.isNotEmpty && rematchVotes.containsAll(humanUids);
 }
 
 @immutable

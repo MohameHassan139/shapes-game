@@ -209,8 +209,9 @@ class _SeatChip extends StatelessWidget {
 
 /// Counts down to a server-set deadline.
 ///
-/// Purely cosmetic — the server sweeper is the only authority on timeouts, so
-/// a wrong device clock can never force one.
+/// The deadline itself comes from `turnStartedAt`, a server timestamp, so a
+/// wrong device clock cannot bring a forfeit forward: the security rules check
+/// the same deadline against `request.time` before accepting the claim.
 class _TurnClock extends StatefulWidget {
   const _TurnClock({required this.deadline});
   final DateTime deadline;

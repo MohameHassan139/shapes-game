@@ -2,7 +2,8 @@
   "name": "shapes-game-rules-tests",
   "private": true,
   "scripts": {
-    "test": "firebase emulators:exec --only firestore,database --project demo-shapes \"mocha rules.test.js --timeout 20000\""
+    "test": "firebase emulators:exec --only firestore --project demo-shapes \"mocha rules.test.js --timeout 20000\"",
+    "smoke": "node live_smoke.js"
   },
   "devDependencies": {
     "@firebase/rules-unit-testing": "^4.0.1",

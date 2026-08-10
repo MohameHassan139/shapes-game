@@ -78,37 +78,41 @@ This directly satisfies "*see if friends is online and know if it is in a game o
 
 ```
 Flutter client
-   │  RTDB /status/{uid}, with onDisconnect() armed before going online
+   │  heartbeat every 45 s while alive, plus lifecycle and game transitions
    ▼
-Realtime Database  ── onValueWritten trigger ──▶  mirrorPresence (debounce 5 s)
-                                                        │
-                                                        ▼
-                                          Firestore users/{uid}.presence
-                                                        │
-                                                        ▼
-                                    Friends list: ONE query, N presence badges
+Firestore users/{uid}.presence   { state, gameId, updatedAt }
+   │
+   ▼
+Friends list: ONE query, N presence badges — readers age out stale heartbeats
 ```
 
-**Why the mirror exists:** a friends screen showing 60 friends would otherwise need 60
-RTDB listeners. Mirroring into Firestore lets it be a single `whereIn`/collection read
-with a live listener on a bounded set.
+**Why there is no Realtime Database in this picture:** RTDB buys `onDisconnect()`, which
+Firestore lacks, but it is a second database to provision and secure, and the friends
+screen wants presence on the *user document* so 60 friends render from one query. That
+means RTDB only pays for itself once a Cloud Function mirrors it into Firestore — a
+billing-enabled project for a coloured dot.
+
+So the client heartbeats instead, and the **reader** decides: presence older than
+`Presence.staleAfter` (3 minutes) reads as offline whatever it claims. A client that is
+killed stops heartbeating and ages out by itself. The cost is that going offline can lag
+by up to the stale window, which a friends list can afford.
 
 ### 3.3 Client rules
 
-- Arm `onDisconnect()` **before** writing `online`.
-- Re-arm on every `.info/connected` transition to true — `onDisconnect` handlers are
-  consumed once.
+- Heartbeat every 45 s, well inside the stale window, so a couple of dropped writes
+  cannot blink a live player offline.
 - On `AppLifecycleState.paused` → `away`; on `detached` → `offline`.
 - On entering a game → `{state: 'in_game', gameId}`; on leaving → `online`.
-- Multi-device: `sessions/{installId}` children; the user is offline only when the last
-  session drops.
+- Every presence write is best-effort and swallows its own errors. Presence is
+  decoration and must never be able to fail the screen it is attached to — it once did:
+  a presence write against a database that had never been created was what made joining
+  a room report "something went wrong".
 
 ### 3.4 Privacy
 
 `settings.presenceVisibility ∈ {friends, everyone, nobody}`, default **friends**. When
-set to `nobody`, presence still flows into RTDB (the game needs it for disconnect
-handling) but the mirror writes `offline` to the public Firestore field. Being able to
-disappear is table stakes.
+set to `nobody` the client simply publishes `offline` regardless of what it is doing.
+Being able to disappear is table stakes.
 
 ---
 
