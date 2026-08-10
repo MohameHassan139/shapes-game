@@ -23,7 +23,9 @@ Future<void> showInviteFriendsSheet(
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      showDragHandle: true,
+      // Transparent so the sheet can paint the same moulded panel the dialogs
+      // use, rather than Material's flat surface.
+      backgroundColor: Colors.transparent,
       builder: (_) => _InviteFriendsSheet(code: code),
     );
 
@@ -73,12 +75,28 @@ class _InviteFriendsSheetState extends ConsumerState<_InviteFriendsSheet> {
     final social = ref.watch(socialRepositoryProvider);
 
     return SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+      child: Container(
+        margin: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+        decoration: AppDecor.card(palette, radius: AppDecor.radiusL),
+        padding: const EdgeInsets.fromLTRB(20, 10, 20, 16),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            Center(
+              child: Container(
+                width: 42,
+                height: 4,
+                margin: const EdgeInsets.only(bottom: 14),
+                decoration: BoxDecoration(
+                  color: Theme.of(context)
+                      .colorScheme
+                      .onSurface
+                      .withValues(alpha: 0.18),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+              ),
+            ),
             Text(t.inviteFriends, style: AppDecor.title(context, size: 22)),
             const SizedBox(height: 4),
             Text(

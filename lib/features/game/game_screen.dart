@@ -11,6 +11,7 @@ import '../../app/router.dart';
 import '../../core/feedback.dart';
 import '../../core/settings.dart';
 import '../common/game_backdrop.dart';
+import '../common/game_dialog.dart';
 import '../online/online_game_controller.dart';
 import '../setup/game_launch.dart';
 import 'controller/game_controller.dart';
@@ -192,26 +193,17 @@ class _GameScreenState extends ConsumerState<GameScreen> {
   Future<bool> _confirmLeave() async {
     if (_controller.state.isOver) return true;
     final t = L10n.of(context);
-    final leave = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(t.quitGame),
-        // Online there is a real person on the other end, and walking away
-        // ends their game too — say so before it happens, not after.
-        content: Text(_isOnline ? t.leaveGameForfeits : t.quitConfirm),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: Text(t.cancel),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: Text(_isOnline ? t.resign : t.quitGame),
-          ),
-        ],
-      ),
+    final leave = await showGameConfirm(
+      context,
+      icon: Icons.exit_to_app_rounded,
+      tone: GameDialogTone.danger,
+      title: t.quitGame,
+      // Online there is a real person on the other end, and walking away
+      // ends their game too — say so before it happens, not after.
+      message: _isOnline ? t.leaveGameForfeits : t.quitConfirm,
+      confirmLabel: _isOnline ? t.resign : t.quitGame,
     );
-    if (leave != true) return false;
+    if (!leave) return false;
 
     // Forfeit rather than vanish. Abandoning the document would leave the
     // opponent watching a board that can never move again.
@@ -279,23 +271,15 @@ class _GameScreenState extends ConsumerState<GameScreen> {
                 onUndo: () => _controller.undo(),
                 onResign: () async {
                   final t = L10n.of(context);
-                  final yes = await showDialog<bool>(
-                    context: context,
-                    builder: (ctx) => AlertDialog(
-                      content: Text(t.resignConfirm),
-                      actions: [
-                        TextButton(
-                          onPressed: () => Navigator.of(ctx).pop(false),
-                          child: Text(t.cancel),
-                        ),
-                        FilledButton(
-                          onPressed: () => Navigator.of(ctx).pop(true),
-                          child: Text(t.resign),
-                        ),
-                      ],
-                    ),
+                  final yes = await showGameConfirm(
+                    context,
+                    icon: Icons.flag_rounded,
+                    tone: GameDialogTone.danger,
+                    title: t.resign,
+                    message: t.resignConfirm,
+                    confirmLabel: t.resign,
                   );
-                  if (yes ?? false) await _controller.resign();
+                  if (yes) await _controller.resign();
                 },
               ),
             ],

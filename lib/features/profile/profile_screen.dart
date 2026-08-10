@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../app/l10n/app_localizations.dart';
 import '../../core/firebase_status.dart';
 import '../../data/auth_repository.dart';
+import '../common/game_dialog.dart';
 
 class ProfileScreen extends ConsumerWidget {
   const ProfileScreen({super.key});
@@ -109,27 +110,13 @@ class ProfileScreen extends ConsumerWidget {
   Future<void> _rename(
       BuildContext context, WidgetRef ref, String current) async {
     final t = L10n.of(context);
-    final controller = TextEditingController(text: current);
-    final name = await showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(t.displayName),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          maxLength: 20,
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: Text(t.cancel),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(ctx).pop(controller.text.trim()),
-            child: Text(t.saveProfile),
-          ),
-        ],
-      ),
+    final name = await showGamePrompt(
+      context,
+      icon: Icons.badge_rounded,
+      title: t.displayName,
+      initialValue: current,
+      confirmLabel: t.saveProfile,
+      maxLength: 20,
     );
     if (name == null || name.isEmpty) return;
     await ref.read(authRepositoryProvider)?.updateProfile(displayName: name);

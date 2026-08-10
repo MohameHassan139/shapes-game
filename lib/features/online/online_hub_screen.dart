@@ -14,6 +14,7 @@ import '../../data/auth_repository.dart';
 import '../../data/game_repository.dart';
 import '../../data/models.dart';
 import '../common/game_backdrop.dart';
+import '../common/game_dialog.dart';
 import '../common/player_avatar.dart';
 
 class OnlineHubScreen extends ConsumerStatefulWidget {
@@ -162,45 +163,18 @@ class _OnlineHubScreenState extends ConsumerState<OnlineHubScreen> {
 
   Future<void> _promptJoin() async {
     final t = L10n.of(context);
-    final controller = TextEditingController();
-    final code = await showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(t.enterRoomCode),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          textCapitalization: TextCapitalization.characters,
-          maxLength: 6,
-          style: const TextStyle(
-            fontSize: 26,
-            fontWeight: FontWeight.w900,
-            letterSpacing: 8,
-          ),
-          textAlign: TextAlign.center,
-          decoration: InputDecoration(
-            hintText: t.roomCode,
-            counterText: '',
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(AppDecor.radiusS),
-            ),
-          ),
-          onSubmitted: (v) => Navigator.of(ctx).pop(v),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: Text(t.cancel),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(ctx).pop(controller.text),
-            child: Text(t.joinRoom),
-          ),
-        ],
-      ),
+    final code = await showGamePrompt(
+      context,
+      icon: Icons.login_rounded,
+      title: t.enterRoomCode,
+      message: t.shareRoomCode,
+      hintText: t.roomCode,
+      confirmLabel: t.joinRoom,
+      maxLength: 6,
+      autoCapitalise: true,
+      characterCode: true,
     );
     final trimmed = code?.trim().toUpperCase() ?? '';
-    controller.dispose();
     if (trimmed.isEmpty || !mounted) return;
     context.push('${Routes.room}/$trimmed');
   }

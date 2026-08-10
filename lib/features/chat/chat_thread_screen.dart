@@ -12,6 +12,7 @@ import '../../data/auth_repository.dart';
 import '../../data/models.dart';
 import '../../data/social_repository.dart';
 import '../common/game_backdrop.dart';
+import '../common/game_dialog.dart';
 import '../common/player_avatar.dart';
 import 'emote_bar.dart';
 
@@ -91,52 +92,24 @@ class _ChatThreadScreenState extends ConsumerState<ChatThreadScreen> {
     final myUid = ref.read(authRepositoryProvider)?.uid;
     final editable = mine && SocialRepository.canEdit(message, myUid);
 
-    final action = await showModalBottomSheet<String>(
-      context: context,
-      showDragHandle: true,
-      builder: (ctx) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: const Icon(Icons.copy_rounded),
-              title: Text(t.copy),
-              onTap: () => Navigator.of(ctx).pop('copy'),
-            ),
-            if (editable)
-              ListTile(
-                leading: const Icon(Icons.edit_rounded),
-                title: Text(t.edit),
-                onTap: () => Navigator.of(ctx).pop('edit'),
-              ),
-            if (mine)
-              ListTile(
-                leading: Icon(Icons.delete_outline_rounded,
-                    color: Theme.of(ctx).colorScheme.error),
-                title: Text(
-                  t.delete,
-                  style: TextStyle(color: Theme.of(ctx).colorScheme.error),
-                ),
-                onTap: () => Navigator.of(ctx).pop('delete'),
-              ),
-            // Explains the missing Edit rather than leaving it a mystery.
-            if (mine && !editable && message.type == ChatMessageType.text)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
-                child: Text(
-                  t.editWindowClosed,
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: Theme.of(ctx)
-                        .colorScheme
-                        .onSurface
-                        .withValues(alpha: 0.55),
-                  ),
-                ),
-              ),
-          ],
-        ),
-      ),
+    final action = await showGameActionSheet<String>(
+      context,
+      actions: [
+        GameAction(value: 'copy', label: t.copy, icon: Icons.copy_rounded),
+        if (editable)
+          GameAction(value: 'edit', label: t.edit, icon: Icons.edit_rounded),
+        if (mine)
+          GameAction(
+            value: 'delete',
+            label: t.delete,
+            icon: Icons.delete_outline_rounded,
+            tone: GameDialogTone.danger,
+          ),
+      ],
+      // Explains the missing Edit rather than leaving it a mystery.
+      footnote: mine && !editable && message.type == ChatMessageType.text
+          ? t.editWindowClosed
+          : null,
     );
     if (action == null || !mounted) return;
 
@@ -156,32 +129,15 @@ class _ChatThreadScreenState extends ConsumerState<ChatThreadScreen> {
 
   Future<void> _promptEdit(ChatMessage message) async {
     final t = L10n.of(context);
-    final controller = TextEditingController(text: message.body);
-    final body = await showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(t.editMessage),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          maxLength: 300,
-          maxLines: 4,
-          minLines: 1,
-          decoration: const InputDecoration(counterText: ''),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: Text(t.cancel),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(ctx).pop(controller.text),
-            child: Text(t.save),
-          ),
-        ],
-      ),
+    final body = await showGamePrompt(
+      context,
+      icon: Icons.edit_rounded,
+      title: t.editMessage,
+      initialValue: message.body,
+      confirmLabel: t.save,
+      maxLength: 300,
+      maxLines: 4,
     );
-    controller.dispose();
     if (body == null || body.trim() == message.body || !mounted) return;
     try {
       await ref
@@ -197,26 +153,15 @@ class _ChatThreadScreenState extends ConsumerState<ChatThreadScreen> {
 
   Future<void> _confirmDelete(ChatMessage message) async {
     final t = L10n.of(context);
-    final yes = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        content: Text(t.deleteMessageConfirm),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: Text(t.cancel),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: Theme.of(ctx).colorScheme.error,
-            ),
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: Text(t.delete),
-          ),
-        ],
-      ),
+    final yes = await showGameConfirm(
+      context,
+      icon: Icons.delete_outline_rounded,
+      tone: GameDialogTone.danger,
+      title: t.delete,
+      message: t.deleteMessageConfirm,
+      confirmLabel: t.delete,
     );
-    if (yes != true || !mounted) return;
+    if (!yes || !mounted) return;
     await ref
         .read(socialRepositoryProvider)
         ?.deleteMessage(widget.otherUid, message.id);
